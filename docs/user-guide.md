@@ -195,6 +195,10 @@ Changing the recipient loads their occasions before you can save. The gift is
 private by default; choose **Visible and open to contributions** to invite others
 to ask to join.
 
+For any gift, invited participants come from the recipient's families, not
+other families of the organizer. Changing an off-list recipient clears the
+previous participant selection.
+
 It can be:
 
 - **private**, visible only to you and invited participants while active; or

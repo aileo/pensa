@@ -263,6 +263,7 @@ const english = {
   'Autoriser les demandes de participation': 'Allow contribution requests',
   'Enregistrer les modifications': 'Save changes', 'Confirmer la réservation': 'Confirm reservation',
   'Demandes indisponibles.': 'Requests unavailable.', 'Occasions indisponibles.': 'Occasions unavailable.',
+  'Participants indisponibles.': 'Participants unavailable.', 'Chargement des participants…': 'Loading participants…',
   'Réservation #{id}': 'Reservation #{id}', 'Cadeau en préparation': 'Gift in preparation',
   'Annulé': 'Cancelled', 'Organisé par': 'Organized by', 'Aucun': 'None',
   'L’envie a été supprimée.': 'The wish was deleted.',

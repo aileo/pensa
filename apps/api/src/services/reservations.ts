@@ -18,6 +18,7 @@ type ReservationServiceDeps = Pick<
   | 'withRequestStatus'
   | 'offListVisibility'
   | 'visible'
+  | 'publicPerson'
 >;
 
 export type CreateReservationInput = {
@@ -55,7 +56,18 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
     withRequestStatus,
     offListVisibility,
     visible,
+    publicPerson,
   } = deps;
+
+  const participantCandidates = async (viewer: string, owner: string) => {
+    if (owner === viewer || !(await visible(viewer, owner))) fail(403, 'Personne inaccessible');
+    const people = await query<Person>(`SELECT DISTINCT u.* FROM users u
+      JOIN memberships m ON m.household_id=u.household_id
+      JOIN users recipient ON recipient.id=$1
+      JOIN memberships rm ON rm.household_id=recipient.household_id AND rm.family_id=m.family_id
+      WHERE u.id<>$1 ORDER BY u.first_name,u.last_name,u.id`, [owner]);
+    return people.map(publicPerson);
+  };
 
   const create = async (actor: Actor, d: CreateReservationInput) => {
     const client = await pool.connect();
@@ -414,6 +426,7 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
   };
 
   return {
+    participantCandidates,
     create,
     createOffList,
     listOffList,
