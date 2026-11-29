@@ -6,6 +6,8 @@ minor bump may change behaviour.
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-11-29
+
 ### Added
 
 - The dashboard lists everyone in your families once, with direct access to
