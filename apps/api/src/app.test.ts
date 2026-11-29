@@ -40,6 +40,54 @@ afterAll(async () => {
   await pool.end();
 });
 describe('permissions métier sur l’API', () => {
+  it('uses the recipient family circle for candidates and participant validation without revealing gifts', async () => {
+    const alice = (await call('alice', '/auth/me')).data;
+    const charlie = (await call('charlie', '/auth/me')).data;
+    const david = (await call('david', '/auth/me')).data;
+    const eloise = (await call('eloise', '/auth/me')).data;
+    const familyC = (await pool.query<{ family_id: string }>('SELECT family_id FROM memberships WHERE household_id=$1', [eloise.householdId])).rows[0].family_id;
+    const extraFamily = (await pool.query<{ id: string }>("INSERT INTO families(name) VALUES('Candidate regression') RETURNING id")).rows[0].id;
+    try {
+      await pool.query('INSERT INTO memberships(family_id,household_id) VALUES($1,$2),($3,$2),($3,$4)',
+        [familyC, charlie.householdId, extraFamily, alice.householdId]);
+      const candidates = await call('alice', `/users/${charlie.id}/participant-candidates`);
+      expect(candidates.status).toBe(200);
+      const ids = candidates.data.map((person: { id: string }) => person.id);
+      expect(ids).toContain(alice.id);
+      expect(ids).toContain(eloise.id);
+      expect(ids).not.toContain(charlie.id);
+      expect(ids).not.toContain(david.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect((await call('charlie', `/users/${charlie.id}/participant-candidates`)).status).toBe(403);
+      expect((await call('david', `/users/${charlie.id}/participant-candidates`)).status).toBe(403);
+      const occasion = (await call('alice', `/occasions?recipientId=${charlie.id}`)).data.find((o: { nextDate?: string }) => o.nextDate);
+      const occasionIds = [{ id: occasion.id, year: Number(occasion.nextDate.slice(0, 4)) }];
+      const wish = await call('charlie', '/wishes', 'POST', { title: 'Family candidate regression', url: 'https://example.com' });
+      expect(wish.status).toBe(201);
+      for (const participantId of [david.id, charlie.id]) {
+        expect((await call('alice', '/reservations', 'POST', { wishId: wish.data.id, occasionIds, participantIds: [participantId] })).status).toBe(403);
+        expect((await call('alice', '/reservations/off-list', 'POST', { recipientId: charlie.id, title: 'Hidden candidate gift', occasionIds, participantIds: [participantId] })).status).toBe(403);
+      }
+      const reservation = await call('alice', '/reservations', 'POST', { wishId: wish.data.id, occasionIds, participantIds: [alice.id, eloise.id, eloise.id] });
+      expect(reservation.status).toBe(201);
+      expect(reservation.data.participants.map((p: { id: string }) => p.id).sort()).toEqual([alice.id, eloise.id].sort());
+      const offList = await call('alice', '/reservations/off-list', 'POST', { recipientId: charlie.id, title: 'Hidden candidate gift', occasionIds, participantIds: [eloise.id] });
+      expect(offList.status).toBe(201);
+      for (const gift of [reservation, offList]) {
+        expect((await call('alice', `/reservations/${gift.data.id}`, 'PATCH', { participantIds: [david.id] })).status).toBe(403);
+        expect((await call('alice', `/reservations/${gift.data.id}`, 'PATCH', { participantIds: [charlie.id] })).status).toBe(403);
+        expect((await call('alice', `/reservations/${gift.data.id}`, 'PATCH', { participantIds: [eloise.id] })).status).toBe(200);
+        expect((await call('charlie', `/reservations/${gift.data.id}`)).status).toBe(404);
+        expect((await call('charlie', `/reservations/${gift.data.id}/requests`)).status).toBe(404);
+        expect((await call('charlie', '/reservations')).data.some((r: { id: string }) => r.id === gift.data.id)).toBe(false);
+        expect((await call('alice', `/reservations/${gift.data.id}`, 'DELETE')).status).toBe(200);
+      }
+    } finally {
+      await pool.query('DELETE FROM memberships WHERE family_id=$1 AND household_id=$2', [familyC, charlie.householdId]);
+      await pool.query('DELETE FROM memberships WHERE family_id=$1', [extraFamily]);
+      await pool.query('DELETE FROM families WHERE id=$1', [extraFamily]);
+    }
+  });
   it('identifies wish owners in search without exposing hidden gifts or beneficiary reservations', async () => {
     const call: typeof regressionCall = (as, path, method, body, language) =>
       regressionCall(as, path, method, body, language, '127.0.1.10');

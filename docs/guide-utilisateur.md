@@ -203,6 +203,10 @@ avant de permettre l'enregistrement. Le cadeau est privé par défaut ; cochez
 **Visible et ouvert aux participations** pour permettre aux proches de demander
 à participer.
 
+Pour chaque cadeau, les participants invités appartiennent aux familles du
+bénéficiaire, et non aux autres familles de l'organisateur. Changer le
+bénéficiaire d'un cadeau hors liste efface la sélection de participants.
+
 Il peut être :
 
 - **privé**, visible de vous et des participants invités pendant sa préparation ; ou

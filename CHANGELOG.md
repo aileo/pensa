@@ -10,6 +10,8 @@ minor bump may change behaviour.
 
 - Household member identities and role badges remain readable when actions wrap
   at constrained card widths.
+- Gift participant choices now follow the recipient's families rather than the
+  organizer's other families, including when changing an off-list recipient.
 
 ## [0.9.1] — 2026-10-31
 
