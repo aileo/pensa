@@ -6,6 +6,11 @@ minor bump may change behaviour.
 
 ## [Unreleased]
 
+### Fixed
+
+- Household member identities and role badges remain readable when actions wrap
+  at constrained card widths.
+
 ## [0.9.1] — 2026-10-31
 
 ### Fixed
