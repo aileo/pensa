@@ -103,6 +103,12 @@ household empty or without an administrator.
 
 ## Reservations
 
+`GET /users/:id/participant-candidates` returns distinct public identities in
+the recipient's families, excluding the recipient. The caller must share a
+family with the recipient and cannot query their own candidate list. Creation
+and participant updates independently enforce the same eligibility rule; the
+organizer is included automatically.
+
 Occasions are attached as `occasionIds: [{ "id": "uuid", "year": 2026 }]`, so
 one reservation can cover several occurrences. Only non-cancelled reservations
 count as active.
