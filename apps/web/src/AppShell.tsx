@@ -25,13 +25,14 @@ import { useReorderQueue, type ReorderQueue } from './reorder'
 const nav: { page: Page; label: TranslationKey; icon: IconName }[] = [
   { page: 'dashboard', label: 'Tableau de bord', icon: 'home' },
   { page: 'wishes', label: 'Mes envies', icon: 'heart' },
-  { page: 'families', label: 'Ma famille', icon: 'users' },
+  { page: 'household', label: 'Mon foyer', icon: 'home' },
+  { page: 'families', label: 'Mes familles', icon: 'users' },
   { page: 'reservations', label: 'Réservations', icon: 'gift' },
   { page: 'history', label: 'Historique', icon: 'clock' },
   { page: 'search', label: 'Rechercher', icon: 'search' },
 ]
 const titleByPage: Record<Page, TranslationKey> = {
-  dashboard: 'Tableau de bord', wishes: 'Mes envies', families: 'Ma famille',
+  dashboard: 'Tableau de bord', wishes: 'Mes envies', household: 'Mon foyer', families: 'Mes familles',
   reservations: 'Réservations', history: 'Historique', search: 'Rechercher', profile: 'Mon profil',
 }
 
@@ -111,7 +112,8 @@ export function AuthenticatedApp({ me, onLogout, onProfile }: { me: Person; onLo
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const route = matchRoute(location.pathname)
-  const navPage: Page | null = route.page === 'personWishes' ? 'families' : route.page === 'notFound' ? null : route.page
+  const personBackPage = location.state?.fromHousehold === true ? 'household' : 'families'
+  const navPage: Page | null = route.page === 'personWishes' ? personBackPage : route.page === 'notFound' ? null : route.page
   const [mobileNav, setMobileNav] = useState(false)
   const [families, setFamilies] = useState<Family[]>([])
   const [households, setHouseholds] = useState<Household[]>([])
@@ -224,7 +226,7 @@ export function AuthenticatedApp({ me, onLogout, onProfile }: { me: Person; onLo
   const openWish = (owner: Person | null = null) => { setWishOwner(owner); setModal('wish'); setError('') }
   const openPerson = (person: Person) => {
     setMobileNav(false); setError(''); setNotice('')
-    navigate(String(person.id) === String(me.id) ? pagePath.wishes : personWishesPath(String(person.id)))
+    navigate(String(person.id) === String(me.id) ? pagePath.wishes : personWishesPath(String(person.id)), { state: { fromHousehold: route.page === 'household' || (route.page === 'personWishes' && personBackPage === 'household') } })
   }
   const logout = async () => { const ok = await perform(() => api('/auth/logout', { method: 'POST' }), t('Déconnexion réussie.')); if (ok) { navigate(pagePath.dashboard, { replace: true }); onLogout() } }
   const setPersonFilter = (key: keyof WishFilters, value: string) => {
@@ -289,15 +291,15 @@ export function AuthenticatedApp({ me, onLogout, onProfile }: { me: Person; onLo
         {route.page === 'wishes' && (route.wishId
           ? <WishDetail key={route.wishId} id={route.wishId} me={me} users={users} busy={busy} curates={curatesOwner} onReserve={wish => openReserve(wish)} onEdit={wish => { setSelectedWish(wish); setModal('editWish') }} onDelete={wish => void removeWish(wish)}/>
           : <><ManagedListsBar me={me} managed={managedMembers} activeId={null} onSelf={() => go('wishes')} onPerson={openPerson}/><div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow mb-2">{t('VOTRE LISTE PERSONNELLE')}</p><h1 className="font-['Outfit'] text-3xl font-bold">{t('Mes envies')} <span className="text-brand-500">({myWishes.length})</span></h1><p className="muted mt-2">{t('Notez vos idées une fois : vos proches sauront quoi offrir.')}</p></div><button className="primary" onClick={() => openWish()}><Icon name="plus" size={18}/> {t('Ajouter une envie')}</button></div>{myWishes.length ? <><p className="muted mb-4">{t('Glissez les envies ou utilisez les flèches pour changer leur priorité.')}</p><SortableWishList wishes={myWishes} busy={busy} canReorder onReorder={reorder} onEdit={wish => { setSelectedWish(wish); setModal('editWish') }} onDelete={wish => void removeWish(wish)} onOpen={wish => navigate(wishPath(String(wish.id)))}/></> : <Empty icon="heart" title={t('Votre liste est encore vide')} text={t('Collez le lien d’un produit et nous vous aiderons à l’ajouter.')} action={<button className="primary" onClick={() => openWish()}><Icon name="plus" size={18}/> {t('Ajouter une envie')}</button>}/>}</>)}
-        {(route.page === 'families' || route.page === 'personWishes') && <><SectionTitle icon="users" kicker={t('VOS PROCHES')} title={selectedPerson ? t('Les envies de {name}', { name: nameOf(selectedPerson) }) : activeFamily ? activeFamily.name : routePersonId ? t('Personne introuvable') : routeFamilyId ? t('Famille introuvable') : t('Ma famille')} action={routePersonId || routeFamilyId ? <button className="secondary" onClick={() => go('families')}><Icon name="arrowLeft" size={16}/> {t('Retour aux familles')}</button> : undefined}/>
+        {route.page === 'household' && <><SectionTitle icon="home" kicker={t('VOTRE FOYER')} title={t('Mon foyer')}/>{myHousehold && <HouseholdPanel household={myHousehold} me={me} isAdmin={isHouseholdAdmin} busy={busy} perform={perform} handleError={handleError} onPerson={openPerson} onGift={openOffList}/>}</>}
+        {(route.page === 'families' || route.page === 'personWishes') && <><SectionTitle icon="users" kicker={t('VOS PROCHES')} title={selectedPerson ? t('Les envies de {name}', { name: nameOf(selectedPerson) }) : activeFamily ? activeFamily.name : routePersonId ? t('Personne introuvable') : routeFamilyId ? t('Famille introuvable') : t('Mes familles')} action={routePersonId || routeFamilyId ? <button className="secondary" onClick={() => go(routePersonId ? personBackPage : 'families')}><Icon name="arrowLeft" size={16}/> {t(routePersonId && personBackPage === 'household' ? 'Retour au foyer' : 'Retour aux familles')}</button> : isHouseholdAdmin ? <button className="primary" onClick={() => setModal('family')}><Icon name="plus" size={18}/> {t('Créer une famille')}</button> : undefined}/>
           {routePersonId ? (selectedPerson
             ? <PersonWishesPanel key={String(selectedPerson.id)} person={selectedPerson} me={me} filters={personFilters} curating={curating} busy={busy} managedMembers={managedMembers} revision={revision} onSelf={() => go('wishes')} onPerson={openPerson} onFilterChange={setPersonFilter} onOpenWish={openWish} onReserve={openReserve} onEdit={wish => { setSelectedWish(wish); setModal('editWish') }} onRemoveWish={wish => void removeWish(wish)} onOpenWishDetail={wish => navigate(wishPath(String(wish.id)))} onOpenOffList={openOffList} onRequestGift={gift => void requestGift(gift)} onOpenReservation={openReservation} reorderQueue={reorderQueue}/>
             : !loading ? <Empty icon="users" title={t('Personne introuvable')} text={t('Cette personne n’existe pas ou vous n’avez pas accès à sa liste.')}/> : null)
           : routeFamilyId ? (activeFamily ? <><div className="compact-panel card mb-6 flex flex-wrap items-center justify-between gap-3 p-5"><div><p className="eyebrow">{t('LES MEMBRES')}</p><p className="muted mt-1">{t('Découvrez les envies des membres de cette famille.')}</p></div>{activeFamily.admin && <button className="secondary" onClick={() => openOccasion(activeFamily)}><Icon name="calendar" size={18}/> {t('Ajouter une occasion')}</button>}</div><FamilyHouseholds family={activeFamily} me={me} onPerson={openPerson} onGift={openOffList}/>{activeFamily.admin && <FamilyManagement key={activeFamily.id} family={activeFamily} busy={busy} perform={perform} handleError={handleError} onRename={name => setFamilyNameOverride({ id: activeFamily.id, name })}/>}</>
             : !loading ? <Empty icon="users" title={t('Famille introuvable')} text={t('Cette famille n’existe pas ou vous n’y avez plus accès.')}/> : null)
           : <>
-              {myHousehold && <HouseholdPanel household={myHousehold} me={me} isAdmin={isHouseholdAdmin} busy={busy} perform={perform} handleError={handleError} onPerson={openPerson} onGift={openOffList}/>}
-              <div className="mt-9"><SectionTitle icon="home" kicker={t('LES FAMILLES DE MON FOYER')} title={t('Mes familles')} action={isHouseholdAdmin ? <button className="primary" onClick={() => setModal('family')}><Icon name="plus" size={18}/> {t('Créer une famille')}</button> : undefined}/>
+              <div><p className="muted mb-5">{t('Les familles relient votre foyer à d’autres foyers pour organiser les cadeaux ensemble.')}</p>
               {families.length ? <div className="grid gap-5 lg:grid-cols-2">{families.map(family => <article className="compact-panel card flex flex-col p-6" key={family.id}><div className="flex items-start gap-4"><div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600"><Icon name="users" size={25}/></div><div className="min-w-0 flex-1"><h3 className="font-['Outfit'] text-xl font-semibold">{family.name}</h3><p className="muted mt-1">{family.admin ? t('Famille administrée') : t('Famille partagée')}</p></div></div>{!!family.households?.length && <ul className="mt-5 space-y-3">{family.households.map(household => <li key={household.id} className="rounded-xl bg-brand-50 p-3"><p className="text-sm font-semibold text-ink-700">{household.name}</p><ul className="mt-2 flex flex-wrap gap-x-4 gap-y-2">{household.members?.map(member => <li key={member.id} className="flex flex-wrap items-center gap-1.5 text-sm"><span>{nameOf(member)}</span><RoleBadges person={member}/></li>)}</ul></li>)}</ul>}<div className="mt-5 flex gap-2"><button className="secondary flex-1 !px-2" onClick={() => navigate(familyPath(String(family.id)))}>{t('Voir la famille')} <Icon name="arrow" size={16}/></button>{family.admin && <button className="icon-button" onClick={() => openOccasion(family)} aria-label={t('Créer une occasion pour {name}', { name: family.name })}><Icon name="calendar" size={19}/></button>}</div></article>)}</div> : <Empty icon="users" title={isHouseholdAdmin ? t('Créez votre première famille') : t('Votre foyer ne fait partie d’aucune famille')} text={isHouseholdAdmin ? t('Réunissez les foyers avec qui vous organisez les cadeaux.') : t('Un admin de votre foyer peut créer une famille ou en rejoindre une.')} action={isHouseholdAdmin ? <button className="primary" onClick={() => setModal('family')}>{t('Créer une famille')}</button> : undefined}/>}
               {isHouseholdAdmin ? <JoinFamily busy={busy} perform={perform}/> : <p className="muted mt-6 rounded-xl bg-brand-50 p-4">{t('Seul un admin du foyer peut rejoindre ou créer une famille.')}</p>}</div>
               {otherHouseholds.length > 0 && <div className="mt-9"><SectionTitle icon="users" kicker={t('DANS VOS FAMILLES')} title={t('Les autres foyers')}/><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{otherHouseholds.map(household => <HouseholdCard key={household.id} household={household} me={me} onPerson={openPerson} onGift={openOffList}/>)}</div></div>}

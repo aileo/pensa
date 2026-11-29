@@ -1,7 +1,16 @@
 // Run with the isolated screenshot stack:
-// docker compose -p pensa-issue38 -f compose.screenshots.yaml run --rm screenshots sh -c "npm ci && node test-household-layout.mjs"
+// docker compose -p pensa-issue39 -f compose.screenshots.yaml run --rm screenshots sh -c "npm ci && node test-household-layout.mjs"
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+
+let ready = false;
+for (let attempt = 0; attempt < 180; attempt += 1) {
+  try {
+    if ((await fetch('http://localhost:5173/api/health')).ok) { ready = true; break; }
+  } catch { /* The stack is still starting. */ }
+  await new Promise(resolve => setTimeout(resolve, 1000));
+}
+if (!ready) throw new Error('The screenshot stack did not become ready');
 
 const browser = await chromium.launch();
 let client = 0;
@@ -18,7 +27,7 @@ try {
       await page.locator('#password').fill('PensaDemo2026!');
       await page.locator('form').filter({ has: page.locator('#email') }).getByRole('button', { name: locale === 'fr' ? 'Se connecter' : 'Sign in' }).click();
       await page.waitForURL(/\/dashboard/);
-      await page.goto('http://localhost:5173/families');
+      await page.goto('http://localhost:5173/household');
       const identity = page.getByRole('button', { name: locale === 'fr' ? 'Voir les envies de Bob Martin' : 'See Bob Martin’s wishes' });
       const row = page.locator('li').filter({ has: identity }).first();
       await row.waitFor();

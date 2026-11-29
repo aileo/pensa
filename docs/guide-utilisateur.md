@@ -46,7 +46,12 @@ Votre foyer a des **administrateurs**. Ce sont eux qui acceptent les invitations
 de famille, ajoutent les membres qui ne peuvent pas se connecter et renomment
 les choses. La première personne d'un foyer l'est automatiquement.
 
+Utilisez **Mon foyer** pour gérer les personnes qui vivent avec vous et
+**Mes familles** pour parcourir, créer ou rejoindre les familles et gérer leurs foyers.
+
 ![L'écran des familles, avec leurs foyers et leurs membres](images/fr/families.png)
+
+![L'écran du foyer et ses membres](images/fr/household.png)
 
 ## Votre profil
 
@@ -250,7 +255,7 @@ y réserve sans jamais apprendre qui l'a écrite. Votre tableau de bord vous
 rappelle qu'une liste gérée est encore vide, pour qu'un anniversaire n'arrive pas
 sans rien dessus.
 
-À la création, *Ma famille → Mon foyer → Ajouter un membre sans compte* demande
+À la création, *Mon foyer → Ajouter un membre sans compte* demande
 un prénom, un nom, une date de naissance et, facultativement, une **date de
 fête**. Sans elle, l'occasion *Fête* n'est jamais annoncée pour cette personne.
 Si vous l'avez oubliée, ou si une date est fausse, *Modifier la fiche* à côté de

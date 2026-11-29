@@ -175,6 +175,9 @@ for (const locale of ['fr', 'en']) {
   await alice.goto(`${BASE_URL}/families`);
   await shot(alice, locale, 'families');
 
+  await alice.goto(`${BASE_URL}/household`);
+  await shot(alice, locale, 'household');
+
   await step(alice, locale, 'managed-list', async () => {
     await alice.goto(`${BASE_URL}/users/${await findPerson(alice, 'Lucie')}/wishes`);
     await shot(alice, locale, 'managed-list');
