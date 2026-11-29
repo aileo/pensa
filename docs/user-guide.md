@@ -138,6 +138,11 @@ If you belong to two families, an occasion that exists in both is shown once.
 
 On the dashboard, every upcoming occasion is clickable: it opens the wish list
 of the person it concerns.
+The **People in my families** section also opens anyone's list directly, even
+when they have no upcoming occasion or their list is empty. People in more than
+one of your families appear only once.
+
+![People in your families on the dashboard](images/en/dashboard-people.png)
 
 ## Giving: reading a list and reserving
 
