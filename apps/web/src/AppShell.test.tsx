@@ -8,12 +8,15 @@ import { activateLocale } from './locale'
 
 const me = { id: 'me', firstName: 'Alice', householdAdmin: true }
 const managed = { id: 'child', firstName: 'Child', managed: true }
+const relative = { id: 'relative', firstName: 'Robin' }
+const outsider = { id: 'outsider', firstName: 'Outsider' }
 const wishes = Array.from({ length: 12 }, (_, i) => ({ id: `wish-${i}`, title: `Wish ${i}`, ownerId: 'me' }))
 const childWishes = wishes.map(wish => ({ ...wish, id: `child-${wish.id}`, ownerId: 'child' }))
 let host: HTMLDivElement
 let root: Root
 let requests: { path: string; method: string; body?: string }[]
 let rejectSave: boolean
+let families: { id: string; name: string; members: (typeof managed | typeof relative | typeof me)[] }[]
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -21,13 +24,14 @@ beforeEach(() => {
   vi.useFakeTimers()
   requests = []
   rejectSave = false
+  families = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.replace('/api', '')
     const method = init?.method ?? 'GET'
     requests.push({ path, method, body: init?.body as string | undefined })
     if (method === 'PATCH') return Response.json(rejectSave ? { error: 'Too many requests' } : { ok: true }, { status: rejectSave ? 429 : 200 })
     const data: Record<string, unknown> = {
-      '/dashboard': {}, '/families': [], '/users': [me, managed], '/wishes': wishes,
+      '/dashboard': {}, '/families': families, '/users': [me, managed, relative, outsider], '/wishes': wishes,
       '/reservations': [], '/households': [{ id: 'home', mine: true, members: [me, managed] }],
       '/users/child/wishes': childWishes, '/users/child/off-list': [],
     }
@@ -67,6 +71,38 @@ async function pointerDrag(row: HTMLElement, fromY: number, toY: number, end = '
   for (const y of [fromY + 2, (fromY + toY) / 2, toY]) await act(async () => window.dispatchEvent(pointer('pointermove', y)))
   await act(async () => window.dispatchEvent(end === 'Escape' ? new KeyboardEvent('keydown', { key: 'Escape' }) : pointer(end, toY)))
 }
+
+it('lists each family member once and opens their list even without an occasion or wishes', async () => {
+  families = [
+    { id: 'one', name: 'One', members: [me, managed, relative] },
+    { id: 'two', name: 'Two', members: [me, relative] },
+  ]
+  await render('/dashboard')
+  const section = host.querySelector<HTMLElement>('section[aria-label="People in my families"]')!
+  expect(section.querySelectorAll('li')).toHaveLength(3)
+  expect(section.textContent).not.toContain('Outsider')
+  expect(section.querySelectorAll('button[aria-label="See Robin’s wishes"]')).toHaveLength(1)
+  await act(async () => section.querySelector<HTMLButtonElement>('button[aria-label="See Robin’s wishes"]')!.click())
+  expect(host.textContent).toContain('Robin’s wishes')
+  expect(requests.some(request => request.path === '/users/relative/wishes')).toBe(true)
+})
+
+it('opens my own list from the family people section', async () => {
+  families = [{ id: 'one', name: 'One', members: [me] }]
+  await render('/dashboard')
+  const section = host.querySelector<HTMLElement>('section[aria-label="People in my families"]')!
+  await act(async () => section.querySelector<HTMLButtonElement>('button[aria-label="See my wishes"]')!.click())
+  expect(host.textContent).toContain('Wish 0')
+  expect(host.querySelector('[data-sortable="true"]')).not.toBeNull()
+})
+
+it('shows a localized empty state when there are no family members', async () => {
+  await render('/dashboard')
+  expect(host.querySelector('section[aria-label="People in my families"]')?.textContent).toContain('No people in your families')
+  activateLocale('fr')
+  await act(async () => root.render(<LocaleContext.Provider value={{ locale: 'fr', setLocale: () => {} }}><MemoryRouter initialEntries={['/dashboard']}><AuthenticatedApp me={me} onLogout={() => {}} onProfile={() => {}}/></MemoryRouter></LocaleContext.Provider>))
+  expect(host.querySelector('section[aria-label="Les personnes de mes familles"]')?.textContent).toContain('Aucune personne dans vos familles')
+})
 
 it.each(['/wishes', '/users/child/wishes'])('saves ten rapid arrow moves with one PATCH and no unrelated GETs on %s', async path => {
   await render(path)

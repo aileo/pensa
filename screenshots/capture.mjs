@@ -118,6 +118,7 @@ for (const locale of ['fr', 'en']) {
   const bobContext = await open(locale);
   const bob = await signIn(bobContext, locale, 'bob');
   await shot(bob, locale, 'dashboard');
+  await shot(bob, locale, 'dashboard-people', bob.getByRole('region', { name: locale === 'fr' ? 'Les personnes de mes familles' : 'People in my families' }));
 
   await bob.goto(`${BASE_URL}/wishes`);
   await shot(bob, locale, 'my-wishes');

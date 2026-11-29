@@ -149,6 +149,11 @@ n'apparaît qu'une fois.
 
 Sur le tableau de bord, chaque occasion à venir est cliquable : elle ouvre
 directement la liste de la personne concernée.
+La section **Les personnes de mes familles** donne aussi accès à chaque liste,
+même sans occasion à venir ou si la liste est vide. Une personne présente dans
+plusieurs de vos familles n'apparaît qu'une fois.
+
+![Les personnes de vos familles sur le tableau de bord](images/fr/dashboard-people.png)
 
 ## Offrir : lire une liste et réserver
 

@@ -6,6 +6,11 @@ minor bump may change behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- The dashboard lists everyone in your families once, with direct access to
+  their wish lists even when they have no upcoming occasion or wishes.
+
 ### Fixed
 
 - Household member identities and role badges remain readable when actions wrap
