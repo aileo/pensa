@@ -680,6 +680,16 @@ describe('permissions métier sur l’API', () => {
     const family2 = await call('egOrg', '/families', 'POST', { name: 'Famille Cadeau Anticipé bis' });
     expect(family2.status).toBe(201);
     const familyId2 = family2.data.id as string;
+    // The dashboard emits only the first uncovered occasion per person. Keep a second
+    // occasion after every birthday while removing season-dependent default occasions.
+    await pool.query("DELETE FROM occasions WHERE family_id=ANY($1::uuid[]) AND kind='fixed'", [[familyId, familyId2]]);
+    const later = new Date();
+    later.setUTCDate(later.getUTCDate() + 29);
+    if (later.getUTCMonth() === 1 && later.getUTCDate() === 29) later.setUTCDate(later.getUTCDate() + 1);
+    const otherOccasion = await call('egOrg', `/families/${familyId}/occasions`, 'POST', {
+      name: 'Other upcoming occasion', kind: 'fixed', month: later.getUTCMonth() + 1, day: later.getUTCDate(),
+    });
+    expect(otherOccasion.status).toBe(201);
 
     const createManaged = async (firstName: string, daysAhead: number) => {
       const created = await call('egOrg', `/households/${orgHouseholdId}/members`, 'POST',
@@ -712,6 +722,7 @@ describe('permissions métier sur l’API', () => {
     // Duplicate family birthdays: another member born the same day must not borrow coverage
     // from someone else's gift — matching is keyed by recipient, not just date.
     const duplicateDate = await createManaged('EgDuplicate', 10);
+    const duplicateBirthday = await birthdayOf(duplicateDate.id);
 
     // Active (non-gifted) matching still covers the occasion.
     const active = await createManaged('EgActive', 12);
@@ -725,6 +736,7 @@ describe('permissions métier sur l’API', () => {
 
     // Wrong occasion: a gift linked to the name day must not cover the birthday.
     const wrongOccasion = await createManaged('EgWrongOccasion', 16);
+    const wrongOccasionBirthday = await birthdayOf(wrongOccasion.id);
     const nameDayOccasion = (await call('egOrg', `/occasions?recipientId=${wrongOccasion.id}`)).data
       .find((o: { kind: string }) => o.kind === 'name_day') as { id: string };
     await giveGift(wrongOccasion.id, nameDayOccasion.id, new Date().getUTCFullYear(), 'reserved');
@@ -773,16 +785,18 @@ describe('permissions métier sur l’API', () => {
 
     const dashboard = (await call('egOrg', '/dashboard')).data;
     const uncoveredTodos = dashboard.todos.filter((t: { type: string }) => t.type === 'occasion_without_gift') as
-      { person: { id: string } }[];
-    const uncoveredIds = new Set(uncoveredTodos.map(t => t.person.id));
-    expect(uncoveredIds.has(duplicateDate.id)).toBe(true);
-    expect(uncoveredIds.has(wrongYear.id)).toBe(true);
-    expect(uncoveredIds.has(wrongOccasion.id)).toBe(true);
-    expect(uncoveredIds.has(cancelled.id)).toBe(true);
-    expect(uncoveredIds.has(earlyGifted.id)).toBe(false);
-    expect(uncoveredIds.has(active.id)).toBe(false);
-    expect(uncoveredIds.has(dedup.id)).toBe(false);
-    expect(uncoveredIds.has(removedId)).toBe(false);
+      { person: { id: string }; occasion: string; date: string }[];
+    const hasUncovered = (personId: string, occasion: { name: string; nextDate: string }) =>
+      uncoveredTodos.some(t => t.person.id === personId && t.occasion === occasion.name && t.date === occasion.nextDate);
+    expect(hasUncovered(duplicateDate.id, duplicateBirthday)).toBe(true);
+    expect(hasUncovered(wrongYear.id, wrongYearBirthday)).toBe(true);
+    expect(hasUncovered(wrongOccasion.id, wrongOccasionBirthday)).toBe(true);
+    expect(hasUncovered(cancelled.id, cancelledBirthday)).toBe(true);
+    expect(hasUncovered(earlyGifted.id, earlyBirthday)).toBe(false);
+    expect(hasUncovered(active.id, activeBirthday)).toBe(false);
+    expect(hasUncovered(dedup.id, dedupShown)).toBe(false);
+    expect(uncoveredTodos.some(t => t.person.id === earlyGifted.id && t.occasion === 'Other upcoming occasion')).toBe(true);
+    expect(uncoveredTodos.some(t => t.person.id === removedId)).toBe(false);
     expect(dashboard.occasions.some((o: { person: { id: string } }) => o.person.id === removedId)).toBe(false);
     expect(dashboard.reservations.some((r: { recipient: { id: string } }) => r.recipient.id === earlyGifted.id)).toBe(false);
   });
