@@ -7,6 +7,10 @@ export const registerReservationRoutes = (api: Router, deps: RouteDeps) => {
   const { person, uuid, occasionInput, giftFields } = deps;
   const service = createReservationService(deps);
 
+  api.get('/users/:id/participant-candidates', async (req, res) => {
+    res.json(await service.participantCandidates(person(req).id, uuid.parse(req.params.id)));
+  });
+
   api.post('/reservations', async (req, res) => {
     const d = z
       .object({

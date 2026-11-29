@@ -6,6 +6,31 @@ import { useTranslation } from '../../language-context'
 import { localizeMessage, occasionLabel } from '../../locale'
 import { backActions, nextActions, occurrences, occasionWithYear, requestLabels, sameSelection, selectionOf, statusLabels, statusOrder, type OccasionOption } from './model'
 
+function useParticipantCandidates(recipientId: Id | undefined, me: Person) {
+  const { t } = useTranslation()
+  const [result, setResult] = useState<{ recipient: string; people: Person[]; error: string }>()
+  const recipient = recipientId ? String(recipientId) : ''
+  useEffect(() => {
+    if (!recipient) return
+    let active = true
+    api<Person[]>(`/users/${encodeURIComponent(recipient)}/participant-candidates`)
+      .then(people => { if (active) setResult({ recipient, people: list(people), error: '' }) })
+      .catch(problem => { if (active) setResult({ recipient, people: [], error: problem instanceof Error ? problem.message : t('Participants indisponibles.') }) })
+    return () => { active = false }
+  }, [recipient, t])
+  const current = result?.recipient === recipient ? result : undefined
+  return { people: current?.people.filter(person => String(person.id) !== String(me.id)) ?? [], ready: !!current && !current.error, error: current?.error ?? '' }
+}
+
+function ParticipantOptions({ people, selected, onToggle, ready, error }: { people: Person[]; selected: Id[]; onToggle: (id: Id) => void; ready: boolean; error: string }) {
+  const { locale, t } = useTranslation()
+  if (error) return <p role="alert" className="text-sm text-red-700">{localizeMessage(error, locale)}</p>
+  if (!ready) return <p role="status">{t('Chargement des participants…')}</p>
+  return <div className="max-h-32 space-y-2 overflow-y-auto">{people.map(person => <label key={person.id} className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-brand-600" checked={selected.some(id => String(id) === String(person.id))} onChange={() => onToggle(person.id)}/>{nameOf(person)}</label>)}</div>
+}
+
+const eligibleSelections = (selected: Id[], people: Person[]) => selected.filter(id => people.some(person => String(person.id) === String(id)))
+
 function OccasionPicker({ options, selected, person, onToggle }: { options: OccasionOption[]; selected: OccasionSelection[]; person?: Person | null; onToggle: (selection: OccasionSelection) => void }) {
   const { locale, t } = useTranslation()
   return <div className="max-h-36 space-y-2 overflow-y-auto">{options.map(({ occasion, selection, date }) => <label key={`${selection.id}-${selection.year}`} className="flex min-h-11 items-center gap-2 text-sm lg:min-h-0">
@@ -36,6 +61,7 @@ export function ReservationForm({ wish, reservations, occasions, people, me, bus
   const changedOccasions = useRef(false)
   const [selectedParticipants, setSelectedParticipants] = useState<Id[]>(existing?.participantIds || existing?.participants?.map(person => person.id) || [])
   const [open, setOpen] = useState(existing?.openToContributions ?? false)
+  const candidates = useParticipantCandidates(wish.ownerId, me)
   const togglePerson = (id: Id) => setSelectedParticipants(values => values.some(value => String(value) === String(id)) ? values.filter(value => String(value) !== String(id)) : [...values, id])
   useEffect(() => {
     const first = occasions.map(selectionOf).find((item): item is OccasionSelection => item !== null)
@@ -46,12 +72,12 @@ export function ReservationForm({ wish, reservations, occasions, people, me, bus
   if (existing && !mine) return <div><p className="mb-4 text-sm text-ink-500">{t('Cette envie est réservée par')} <strong>{nameOf(existing.creator)}</strong>.</p>{existing.participants?.length ? <p className="muted mb-4">{t('Participants :')} {existing.participants.map(nameOf).join(', ')}</p> : null}{existing.participants?.some(person => String(person.id) === String(me.id)) ? <p className="muted">{t('Vous participez déjà à ce cadeau.')}</p> : existing.openToContributions ? <button disabled={busy} className="primary w-full" onClick={() => { void perform(() => api(`/reservations/${existing.id}/requests`, json('POST', {})), t('Demande de participation envoyée.')) }}>{t('Demander à participer')}</button> : <p className="muted">{t('Cette réservation n’est pas ouverte aux participations.')}</p>}</div>
   const options = occurrences(occasions, existing?.occasions)
   const owner = people.find(person => String(person.id) === String(wish.ownerId))
-  return <form onSubmit={event => { event.preventDefault(); const body = { occasionIds: selectedOccasions, participantIds: selectedParticipants, openToContributions: open }; void perform(() => existing ? api(`/reservations/${existing.id}`, json('PATCH', body)) : api('/reservations', json('POST', { wishId: wish.id, ...body })), existing ? t('Réservation mise à jour.') : t('Envie réservée !')) }}>
+  return <form onSubmit={event => { event.preventDefault(); if (!candidates.ready) return; const body = { occasionIds: selectedOccasions, participantIds: eligibleSelections(selectedParticipants, candidates.people), openToContributions: open }; void perform(() => existing ? api(`/reservations/${existing.id}`, json('PATCH', body)) : api('/reservations', json('POST', { wishId: wish.id, ...body })), existing ? t('Réservation mise à jour.') : t('Envie réservée !')) }}>
     <p className="muted mb-5">{t('Pour')} <strong className="text-ink-700">{wish.title}</strong></p>
     <fieldset className="mb-5"><legend className="label">{t('Occasions (au moins une)')}</legend>    {options.length ? <OccasionPicker options={options} selected={selectedOccasions} person={owner} onToggle={selection => { changedOccasions.current = true; setSelectedOccasions(values => values.some(value => sameSelection(value, selection)) ? values.filter(value => !sameSelection(value, selection)) : [...values, selection]) }}/> : <p className="muted">{t('Aucune occasion datée pour cette personne. Créez une occasion dans une famille commune avant de réserver.')}</p>}</fieldset>
-    <fieldset className="mb-5"><legend className="label">{t('Inviter des participants')}</legend><div className="max-h-32 space-y-2 overflow-y-auto">{people.filter(person => String(person.id) !== String(me.id) && String(person.id) !== String(wish.ownerId)).map(person => <label key={person.id} className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-brand-600" checked={selectedParticipants.some(id => String(id) === String(person.id))} onChange={() => togglePerson(person.id)}/>{nameOf(person)}</label>)}</div></fieldset>
+    <fieldset className="mb-5"><legend className="label">{t('Inviter des participants')}</legend><ParticipantOptions {...candidates} selected={selectedParticipants} onToggle={togglePerson}/></fieldset>
     <label className="mb-5 flex items-center gap-2 text-sm"><input type="checkbox" className="accent-brand-600" checked={open} onChange={event => setOpen(event.target.checked)}/>{t('Autoriser les demandes de participation')}</label>
-    <button disabled={busy || selectedOccasions.length === 0} className="primary w-full">{existing ? t('Enregistrer les modifications') : t('Confirmer la réservation')}</button>
+    <button disabled={busy || !candidates.ready || selectedOccasions.length === 0} className="primary w-full">{existing ? t('Enregistrer les modifications') : t('Confirmer la réservation')}</button>
   </form>
 }
 
@@ -80,6 +106,7 @@ export function OffListForm({ recipient, occasion, people, me, busy, perform }: 
   const [selectedOccasions, setSelectedOccasions] = useState<OccasionSelection[]>([])
   const [selectedParticipants, setSelectedParticipants] = useState<Id[]>([])
   const [open, setOpen] = useState(false)
+  const participantCandidates = useParticipantCandidates(recipientId || undefined, me)
   useEffect(() => {
     if (!recipientId) return
     let active = true
@@ -97,13 +124,13 @@ export function OffListForm({ recipient, occasion, people, me, busy, perform }: 
   const candidates = people.filter(person => String(person.id) !== String(me.id))
   const options = recipientId ? occurrences(occasions) : []
   const toggle = <T,>(values: T[], value: T, same: (a: T, b: T) => boolean) => values.some(item => same(item, value)) ? values.filter(item => !same(item, value)) : [...values, value]
-  const canSave = !busy && !!recipientId && loadedRecipient === recipientId && !loadError && selectedOccasions.length > 0 && selectedOccasions.every(selection => options.some(item => sameSelection(item.selection, selection)))
-  return <form onSubmit={event => { event.preventDefault(); if (!canSave) return; const body = { recipientId, ...giftBody(new FormData(event.currentTarget)), occasionIds: selectedOccasions, participantIds: selectedParticipants, openToContributions: open }; void perform(() => api('/reservations/off-list', json('POST', body)), t('Cadeau hors liste prévu !')) }}>
+  const canSave = !busy && !!recipientId && participantCandidates.ready && loadedRecipient === recipientId && !loadError && selectedOccasions.length > 0 && selectedOccasions.every(selection => options.some(item => sameSelection(item.selection, selection)))
+  return <form onSubmit={event => { event.preventDefault(); if (!canSave) return; const body = { recipientId, ...giftBody(new FormData(event.currentTarget)), occasionIds: selectedOccasions, participantIds: eligibleSelections(selectedParticipants, participantCandidates.people), openToContributions: open }; void perform(() => api('/reservations/off-list', json('POST', body)), t('Cadeau hors liste prévu !')) }}>
     <p className="muted mb-5">{t('Un cadeau hors liste reste invisible pour son bénéficiaire, même dans l’historique.')}</p>
-    <div className="mb-5"><label className="label" htmlFor="off-list-recipient">{t('Pour qui ?')}</label><select className="field" id="off-list-recipient" value={recipientId} onChange={event => { setRecipientId(event.target.value); setOccasions([]); setSelectedOccasions([]); setLoadedRecipient(''); setLoadError(''); setSelectedParticipants(values => values.filter(value => String(value) !== event.target.value)) }} required><option value="">{t('Choisir une personne')}</option>{candidates.map(person => <option key={person.id} value={String(person.id)}>{nameOf(person)}</option>)}</select></div>
+    <div className="mb-5"><label className="label" htmlFor="off-list-recipient">{t('Pour qui ?')}</label><select className="field" id="off-list-recipient" value={recipientId} onChange={event => { setRecipientId(event.target.value); setOccasions([]); setSelectedOccasions([]); setLoadedRecipient(''); setLoadError(''); setSelectedParticipants([]) }} required><option value="">{t('Choisir une personne')}</option>{candidates.map(person => <option key={person.id} value={String(person.id)}>{nameOf(person)}</option>)}</select></div>
     <GiftFields/>
     <fieldset className="my-5"><legend className="label">{t('Occasions (au moins une)')}</legend>{!recipientId ? <p className="muted">{t('Choisissez d’abord une personne.')}</p> : loadError ? <p role="alert" className="text-sm text-red-700">{localizeMessage(loadError, locale)}</p> : loadedRecipient !== recipientId ? <p role="status">{t('Chargement des occasions…')}</p> : options.length ? <OccasionPicker options={options} selected={selectedOccasions} person={people.find(person => String(person.id) === recipientId) ?? recipient} onToggle={selection => setSelectedOccasions(values => toggle(values, selection, sameSelection))}/> : <p className="muted">{t('Aucune occasion datée pour cette personne. Créez une occasion dans une famille commune avant de réserver.')}</p>}</fieldset>
-    {recipientId && <fieldset className="mb-5"><legend className="label">{t('Inviter des participants')}</legend><div className="max-h-32 space-y-2 overflow-y-auto">{candidates.filter(person => String(person.id) !== recipientId).map(person => <label key={person.id} className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-brand-600" checked={selectedParticipants.some(id => String(id) === String(person.id))} onChange={() => setSelectedParticipants(values => toggle(values, person.id, (a, b) => String(a) === String(b)))}/>{nameOf(person)}</label>)}</div></fieldset>}
+    {recipientId && <fieldset className="mb-5"><legend className="label">{t('Inviter des participants')}</legend><ParticipantOptions {...participantCandidates} selected={selectedParticipants} onToggle={id => setSelectedParticipants(values => toggle(values, id, (a, b) => String(a) === String(b)))}/></fieldset>}
     <label className="mb-1 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 accent-brand-600" checked={open} onChange={event => setOpen(event.target.checked)}/><span>{t('Visible et ouvert aux participations')}<span className="muted block">{t('Les proches du bénéficiaire le verront et pourront demander à participer. Sinon, seuls vous et les participants invités le voient.')}</span></span></label>
     <p className="muted mt-2">{t('Ce choix concerne la préparation : une fois offert, le cadeau est partagé dans l’historique familial, sauf avec le bénéficiaire.')}</p>
     <button disabled={!canSave} className="primary mt-5 w-full">{t('Prévoir ce cadeau')}</button>
@@ -145,6 +172,7 @@ export function ReservationRow({ reservation, users, me, busy, perform, onStatus
   const [participantIds, setParticipantIds] = useState<Id[]>(reservation.participants?.map(person => person.id) || [])
   const [available, setAvailable] = useState<Occasion[]>([])
   const [recipientId, setRecipientId] = useState<Id | undefined>()
+  const participantCandidates = useParticipantCandidates(editing ? recipientId : undefined, me)
   const [requests, setRequests] = useState<ParticipationRequest[]>([])
   const [localError, setLocalError] = useState('')
   useEffect(() => {
@@ -179,12 +207,12 @@ export function ReservationRow({ reservation, users, me, busy, perform, onStatus
       {!creator && current !== 'gifted' && <p className="muted text-xs">{t('Seul l’organisateur peut faire avancer ce cadeau.')}</p>}
     </div>}
     {localError && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{localError}</p>}
-    {editing && <form className="mt-5 space-y-4 border-t border-line pt-5" onSubmit={event => { event.preventDefault(); const body = { occasionIds, participantIds, openToContributions: open, ...(reservation.offList ? { gift: giftBody(new FormData(event.currentTarget)) } : {}) }; void perform(() => api(`/reservations/${reservation.id}`, json('PATCH', body)), t('Réservation mise à jour.'), false).then(ok => { if (ok) setEditing(false) }) }}>
+    {editing && <form className="mt-5 space-y-4 border-t border-line pt-5" onSubmit={event => { event.preventDefault(); if (!participantCandidates.ready) return; const body = { occasionIds, participantIds: eligibleSelections(participantIds, participantCandidates.people), openToContributions: open, ...(reservation.offList ? { gift: giftBody(new FormData(event.currentTarget)) } : {}) }; void perform(() => api(`/reservations/${reservation.id}`, json('PATCH', body)), t('Réservation mise à jour.'), false).then(ok => { if (ok) setEditing(false) }) }}>
       {reservation.offList && reservation.wish && <GiftFields gift={reservation.wish}/>}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-brand-600" checked={open} onChange={event => setOpen(event.target.checked)}/>{reservation.offList ? t('Visible et ouvert aux participations') : t('Ouvert aux participations')}</label>
       <fieldset><legend className="label">{t('Occasions (au moins une)')}</legend><OccasionPicker options={options} selected={occasionIds} person={recipient} onToggle={selection => setOccasionIds(values => values.some(value => sameSelection(value, selection)) ? values.filter(value => !sameSelection(value, selection)) : [...values, selection])}/></fieldset>
-      <fieldset><legend className="label">{t('Participants')}</legend>{recipientId ? <div className="flex max-h-32 flex-wrap gap-3 overflow-y-auto">{users.filter(person => String(person.id) !== String(me.id) && String(person.id) !== String(recipientId)).map(person => <label className="inline-flex items-center gap-2 text-sm" key={person.id}><input type="checkbox" checked={participantIds.some(id => String(id) === String(person.id))} onChange={() => setParticipantIds(values => values.some(id => String(id) === String(person.id)) ? values.filter(id => String(id) !== String(person.id)) : [...values, person.id])}/>{nameOf(person)}</label>)}</div> : <p className="muted">{t('Participants existants conservés ; détails de l’envie indisponibles.')}</p>}</fieldset>
-      <div className="flex flex-wrap gap-2"><button className="primary" disabled={busy || occasionIds.length === 0}>{t('Enregistrer')}</button><button type="button" className="secondary !text-red-600" disabled={busy} onClick={() => { if (window.confirm(t('Annuler cette réservation ?'))) void perform(() => api(`/reservations/${reservation.id}`, { method: 'DELETE' }), t('Réservation annulée.')) }}>{t('Annuler la réservation')}</button></div>
+      <fieldset><legend className="label">{t('Participants')}</legend><ParticipantOptions {...participantCandidates} selected={participantIds} onToggle={id => setParticipantIds(values => values.some(value => String(value) === String(id)) ? values.filter(value => String(value) !== String(id)) : [...values, id])}/></fieldset>
+      <div className="flex flex-wrap gap-2"><button className="primary" disabled={busy || !participantCandidates.ready || occasionIds.length === 0}>{t('Enregistrer')}</button><button type="button" className="secondary !text-red-600" disabled={busy} onClick={() => { if (window.confirm(t('Annuler cette réservation ?'))) void perform(() => api(`/reservations/${reservation.id}`, { method: 'DELETE' }), t('Réservation annulée.')) }}>{t('Annuler la réservation')}</button></div>
     </form>}
     {creator && !!requests.length && <div className="mt-4 border-t border-line pt-4"><h4 className="mb-3 text-sm font-semibold">{t('Demandes de participation')}</h4><div className="space-y-2">{requests.map(request => <div className="flex flex-wrap items-center gap-2 text-sm" key={request.id}><span className="flex-1">{nameOf(request.user || request.requester || request)} · {requestText(request.status || 'pending')}</span>{editable && request.status === 'pending' && <><button className="secondary !px-2 !py-1 text-xs" disabled={busy} onClick={() => { void perform(() => api(`/reservations/${reservation.id}/requests/${request.id}`, json('PATCH', { status: 'accepted' })), t('Demande acceptée.'), false).then(ok => { if (ok) setRequests(values => values.map(value => value.id === request.id ? { ...value, status: 'accepted' } : value)) }) }}>{t('Accepter')}</button><button className="secondary !px-2 !py-1 text-xs" disabled={busy} onClick={() => { void perform(() => api(`/reservations/${reservation.id}/requests/${request.id}`, json('PATCH', { status: 'refused' })), t('Demande refusée.'), false).then(ok => { if (ok) setRequests(values => values.map(value => value.id === request.id ? { ...value, status: 'refused' } : value)) }) }}>{t('Refuser')}</button></>}</div>)}</div></div>}
   </article>
