@@ -8,12 +8,14 @@ import { activateLocale } from './locale'
 
 const me = { id: 'me', firstName: 'Alice', householdAdmin: true }
 const managed = { id: 'child', firstName: 'Child', managed: true }
+const relative = { id: 'relative', firstName: 'Bob' }
 const wishes = Array.from({ length: 12 }, (_, i) => ({ id: `wish-${i}`, title: `Wish ${i}`, ownerId: 'me' }))
 const childWishes = wishes.map(wish => ({ ...wish, id: `child-${wish.id}`, ownerId: 'child' }))
 let host: HTMLDivElement
 let root: Root
 let requests: { path: string; method: string; body?: string }[]
 let rejectSave: boolean
+let data: Record<string, unknown>
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -21,16 +23,19 @@ beforeEach(() => {
   vi.useFakeTimers()
   requests = []
   rejectSave = false
+  data = {
+    '/dashboard': { onboarding: { hasWishes: false, hasNameDay: false, hasSharedFamily: false, hasReservation: false } },
+    '/families': [{ id: 'family', name: 'Family', admin: true, members: [relative], households: [{ id: 'other', name: 'Other home', members: [relative] }] }],
+    '/users': [me, managed, relative], '/wishes': wishes,
+    '/reservations': [], '/households': [{ id: 'home', name: 'Home', mine: true, members: [me, managed] }],
+    '/users/child/wishes': childWishes, '/users/child/off-list': [],
+    '/users/relative/wishes': [], '/users/relative/off-list': [],
+  }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.replace('/api', '')
     const method = init?.method ?? 'GET'
     requests.push({ path, method, body: init?.body as string | undefined })
     if (method === 'PATCH') return Response.json(rejectSave ? { error: 'Too many requests' } : { ok: true }, { status: rejectSave ? 429 : 200 })
-    const data: Record<string, unknown> = {
-      '/dashboard': {}, '/families': [], '/users': [me, managed], '/wishes': wishes,
-      '/reservations': [], '/households': [{ id: 'home', mine: true, members: [me, managed] }],
-      '/users/child/wishes': childWishes, '/users/child/off-list': [],
-    }
     return Response.json(data[path.split('?')[0]] ?? [])
   }))
   host = document.createElement('div')
@@ -43,8 +48,14 @@ afterEach(async () => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
-async function render(path: string) {
-  await act(async () => root.render(<LocaleContext.Provider value={{ locale: 'en', setLocale: () => {} }}><MemoryRouter initialEntries={[path]}><AuthenticatedApp me={me} onLogout={() => {}} onProfile={() => {}}/></MemoryRouter></LocaleContext.Provider>))
+async function render(path: string, locale: 'en' | 'fr' = 'en', person = me) {
+  activateLocale(locale)
+  await act(async () => root.render(<LocaleContext.Provider value={{ locale, setLocale: () => {} }}><MemoryRouter initialEntries={[path]}><AuthenticatedApp me={person} onLogout={() => {}} onProfile={() => {}}/></MemoryRouter></LocaleContext.Provider>))
+}
+async function clickText(label: string, within: ParentNode = host) {
+  const button = [...within.querySelectorAll('button')].find(item => item.textContent?.trim() === label)
+  expect(button).toBeDefined()
+  await act(async () => button!.click())
 }
 async function click(label: string) {
   const button = host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
@@ -68,6 +79,57 @@ async function pointerDrag(row: HTMLElement, fromY: number, toY: number, end = '
   await act(async () => window.dispatchEvent(end === 'Escape' ? new KeyboardEvent('keydown', { key: 'Escape' }) : pointer(end, toY)))
 }
 
+it.each([
+  ['en', 'My household', 'My families', 'Add a member without an account', 'Join a family', 'Back to household', 'See Child’s wishes'],
+  ['fr', 'Mon foyer', 'Mes familles', 'Ajouter un membre sans compte', 'Rejoindre une famille', 'Retour au foyer', 'Voir les envies de Child'],
+] as const)('separates household and family navigation in %s', async (locale, household, families, addMember, joinFamily, back, childLabel) => {
+  await render('/household', locale)
+  expect(host.textContent).toContain(addMember)
+  expect(host.textContent).not.toContain(joinFamily)
+  expect(host.querySelector('nav [aria-current="page"]')?.textContent).toBe(household)
+  await click(childLabel)
+  expect(host.textContent).toContain('Wish 0')
+  await clickText(back)
+  expect(host.textContent).toContain(addMember)
+  await clickText(families, host.querySelector('nav')!)
+  expect(host.textContent).toContain(joinFamily)
+  expect(host.textContent).not.toContain(addMember)
+  expect(host.querySelector('nav [aria-current="page"]')?.textContent).toBe(families)
+})
+
+it('preserves family administration and member wishlists, and dashboard family entry points', async () => {
+  await render('/dashboard')
+  await clickText('My families', host.querySelector('main')!)
+  expect(host.textContent).toContain('Join a family')
+  await clickText('View family')
+  expect(host.textContent).toContain('Manage family')
+  await click('See Bob’s wishes')
+  expect(host.textContent).toContain('Bob’s wishes')
+  await clickText('Back to families')
+  expect(host.textContent).toContain('Join a family')
+})
+
+it('keeps household and family administration unavailable to non-admins', async () => {
+  const member = { ...me, householdAdmin: false }
+  data['/households'] = [{ id: 'home', name: 'Home', mine: true, members: [member, managed] }]
+  data['/families'] = [{ id: 'family', name: 'Family', admin: false, members: [relative] }]
+  await render('/household', 'en', member)
+  expect(host.textContent).not.toContain('Add a member without an account')
+  await clickText('My families', host.querySelector('nav')!)
+  expect(host.textContent).not.toContain('Join a family')
+  await clickText('View family')
+  expect(host.textContent).not.toContain('Manage family')
+})
+
+it('opens and closes the mobile navigation when choosing a destination', async () => {
+  await render('/dashboard')
+  await click('Open menu')
+  expect(host.querySelector('button[aria-label="Close menu"]')).not.toBeNull()
+  await clickText('My household', host.querySelector('nav')!)
+  expect(host.querySelector('button[aria-label="Close menu"]')).toBeNull()
+  expect(host.textContent).toContain('Add a member without an account')
+})
+
 it.each(['/wishes', '/users/child/wishes'])('saves ten rapid arrow moves with one PATCH and no unrelated GETs on %s', async path => {
   await render(path)
   requests = []
@@ -87,7 +149,7 @@ it('saves a drag/drop once and retains a pending save across list navigation', a
   requests = []
   const rows = sortableRows()
   await pointerDrag(rows[0], 240, 450)
-  const navigation = [...host.querySelectorAll('button')].find(button => button.textContent === 'My family')!
+  const navigation = [...host.querySelectorAll('button')].find(button => button.textContent === 'My families')!
   await act(async () => navigation.click())
   await settleSave()
   expect(requests).toHaveLength(1)

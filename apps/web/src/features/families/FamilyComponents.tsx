@@ -111,7 +111,7 @@ export function PersonRow({ person, me, onPerson, children }: { person: Person; 
   const { t } = useTranslation()
   const self = String(person.id) === String(me.id)
   return <li className="flex flex-wrap items-center gap-3 py-3">
-    <button className="flex min-h-11 w-full min-w-0 items-center gap-3 text-left hover:text-brand-700 lg:min-h-0 lg:w-auto lg:flex-1" onClick={() => onPerson(person)} aria-label={self ? t('Voir mes envies') : t('Voir les envies de {name}', { name: nameOf(person) })}>
+    <button className="flex min-h-11 w-full min-w-0 items-center gap-3 text-left hover:text-brand-700 lg:min-h-0 lg:w-auto lg:min-w-48 lg:flex-1" onClick={() => onPerson(person)} aria-label={self ? t('Voir mes envies') : t('Voir les envies de {name}', { name: nameOf(person) })}>
       <Avatar person={person} size="sm"/>
       <span className="min-w-0"><span className="block truncate font-semibold">{nameOf(person)}{self && <span className="muted font-normal"> {t('(vous)')}</span>}</span><span className="mt-1 flex flex-wrap gap-1"><RoleBadges person={person}/></span></span>
     </button>

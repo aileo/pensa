@@ -6,6 +6,10 @@ minor bump may change behaviour.
 
 ## [Unreleased]
 
+### Changed
+
+- Household and family management now have separate navigation destinations.
+
 ## [0.9.1] — 2026-10-31
 
 ### Fixed

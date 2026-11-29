@@ -15,7 +15,7 @@ export function Guidance({ me, onboarding, todos, busy, onAddWish, onGo, onPerso
   const steps = onboarding ? [
     { done: onboarding.hasWishes, label: t('Ajouter une première envie'), action: t('Ajouter'), run: onAddWish },
     { done: onboarding.hasNameDay, label: t('Renseigner votre date de fête'), action: t('Mon profil'), run: () => onGo('profile') },
-    { done: onboarding.hasSharedFamily, label: t('Créer ou rejoindre une famille avec d’autres foyers'), action: t('Ma famille'), run: () => onGo('families') },
+    { done: onboarding.hasSharedFamily, label: t('Créer ou rejoindre une famille avec d’autres foyers'), action: t('Mes familles'), run: () => onGo('families') },
     { done: onboarding.hasReservation, label: t('Réserver un premier cadeau pour un proche'), action: t('Découvrir les envies'), run: () => onGo('families') },
   ] : []
   const doneCount = steps.filter(step => step.done).length

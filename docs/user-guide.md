@@ -43,7 +43,12 @@ Your household has **administrators**. They are the ones who accept family
 invitations, add members who cannot sign in, and rename things. The first
 person in a household is one automatically.
 
+Use **My household** to manage the people you live with and **My families** to
+browse, create or join families and manage their shared households.
+
 ![The families screen, with each family's households and members](images/en/families.png)
+
+![The household screen and its members](images/en/household.png)
 
 ## Your profile
 
@@ -225,7 +230,7 @@ list and reserves on it without ever learning who wrote it. Your dashboard will
 remind you when a managed list is still empty, so a birthday does not arrive
 with nothing on it.
 
-When you add them, *Ma famille → Mon foyer → Ajouter un membre sans compte* asks
+When you add them, *My household → Add a member without an account* asks
 for a first name, a last name, a date of birth and, optionally, a **name day**.
 Without a name day, the *Fête* occasion is simply never announced for them. If
 you left it out, or got a date wrong, *Modifier la fiche* next to their name

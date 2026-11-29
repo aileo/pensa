@@ -7,6 +7,7 @@ import type { Page } from './app-types'
 export const pagePath: Record<Page, string> = {
   dashboard: '/dashboard',
   wishes: '/wishes',
+  household: '/household',
   families: '/families',
   reservations: '/reservations',
   history: '/history',
@@ -19,7 +20,7 @@ export type RouteMatch =
   | { page: 'families'; familyId?: string }
   | { page: 'personWishes'; personId: string }
   | { page: 'reservations'; reservationId?: string }
-  | { page: 'dashboard' | 'history' | 'search' | 'profile' }
+  | { page: 'dashboard' | 'household' | 'history' | 'search' | 'profile' }
   | { page: 'notFound' }
 
 export function matchRoute(pathname: string): RouteMatch {
@@ -39,6 +40,7 @@ export function matchRoute(pathname: string): RouteMatch {
   if (matchPath('/reservations', pathname)) return { page: 'reservations' }
 
   if (matchPath('/dashboard', pathname)) return { page: 'dashboard' }
+  if (matchPath('/household', pathname)) return { page: 'household' }
   if (matchPath('/history', pathname)) return { page: 'history' }
   if (matchPath('/search', pathname)) return { page: 'search' }
   if (matchPath('/profile', pathname)) return { page: 'profile' }
