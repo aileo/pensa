@@ -6,6 +6,11 @@ minor bump may change behaviour.
 
 ## [Unreleased]
 
+### Fixed
+
+- Gift participant choices now follow the recipient's families rather than the
+  organizer's other families, including when changing an off-list recipient.
+
 ## [0.9.1] — 2026-10-31
 
 ### Fixed
