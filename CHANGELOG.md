@@ -6,6 +6,11 @@ minor bump may change behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- The dashboard lists everyone in your families once, with direct access to
+  their wish lists even when they have no upcoming occasion or wishes.
+
 ### Changed
 
 - Household and family management now have separate navigation destinations.

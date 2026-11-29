@@ -3,6 +3,15 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
+let ready = false;
+for (let attempt = 0; attempt < 180; attempt += 1) {
+  try {
+    if ((await fetch('http://localhost:5173/api/health')).ok) { ready = true; break; }
+  } catch { /* The stack is still starting. */ }
+  await new Promise(resolve => setTimeout(resolve, 1000));
+}
+if (!ready) throw new Error('The screenshot stack did not become ready');
+
 const browser = await chromium.launch();
 let client = 0;
 try {

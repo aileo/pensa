@@ -9,6 +9,7 @@ import { activateLocale } from './locale'
 const me = { id: 'me', firstName: 'Alice', householdAdmin: true }
 const managed = { id: 'child', firstName: 'Child', managed: true }
 const relative = { id: 'relative', firstName: 'Bob' }
+const outsider = { id: 'outsider', firstName: 'Outsider' }
 const wishes = Array.from({ length: 12 }, (_, i) => ({ id: `wish-${i}`, title: `Wish ${i}`, ownerId: 'me' }))
 const childWishes = wishes.map(wish => ({ ...wish, id: `child-${wish.id}`, ownerId: 'child' }))
 let host: HTMLDivElement
@@ -26,7 +27,7 @@ beforeEach(() => {
   data = {
     '/dashboard': { onboarding: { hasWishes: false, hasNameDay: false, hasSharedFamily: false, hasReservation: false } },
     '/families': [{ id: 'family', name: 'Family', admin: true, members: [relative], households: [{ id: 'other', name: 'Other home', members: [relative] }] }],
-    '/users': [me, managed, relative], '/wishes': wishes,
+    '/users': [me, managed, relative, outsider], '/wishes': wishes,
     '/reservations': [], '/households': [{ id: 'home', name: 'Home', mine: true, members: [me, managed] }],
     '/users/child/wishes': childWishes, '/users/child/off-list': [],
     '/users/relative/wishes': [], '/users/relative/off-list': [],
@@ -128,6 +129,39 @@ it('opens and closes the mobile navigation when choosing a destination', async (
   await clickText('My household', host.querySelector('nav')!)
   expect(host.querySelector('button[aria-label="Close menu"]')).toBeNull()
   expect(host.textContent).toContain('Add a member without an account')
+})
+
+it('lists each family member once and opens their list even without an occasion or wishes', async () => {
+  data['/families'] = [
+    { id: 'one', name: 'One', members: [me, managed, relative] },
+    { id: 'two', name: 'Two', members: [me, relative] },
+  ]
+  await render('/dashboard')
+  const section = host.querySelector<HTMLElement>('section[aria-label="People in my families"]')!
+  expect(section.querySelectorAll('li')).toHaveLength(3)
+  expect(section.textContent).not.toContain('Outsider')
+  expect(section.querySelectorAll('button[aria-label="See Bob’s wishes"]')).toHaveLength(1)
+  await act(async () => section.querySelector<HTMLButtonElement>('button[aria-label="See Bob’s wishes"]')!.click())
+  expect(host.textContent).toContain('Bob’s wishes')
+  expect(requests.some(request => request.path === '/users/relative/wishes')).toBe(true)
+})
+
+it('opens my own list from the family people section', async () => {
+  data['/families'] = [{ id: 'one', name: 'One', members: [me] }]
+  await render('/dashboard')
+  const section = host.querySelector<HTMLElement>('section[aria-label="People in my families"]')!
+  await act(async () => section.querySelector<HTMLButtonElement>('button[aria-label="See my wishes"]')!.click())
+  expect(host.textContent).toContain('Wish 0')
+  expect(host.querySelector('[data-sortable="true"]')).not.toBeNull()
+})
+
+it('shows a localized empty state when there are no family members', async () => {
+  data['/families'] = []
+  await render('/dashboard')
+  expect(host.querySelector('section[aria-label="People in my families"]')?.textContent).toContain('No people in your families')
+  activateLocale('fr')
+  await act(async () => root.render(<LocaleContext.Provider value={{ locale: 'fr', setLocale: () => {} }}><MemoryRouter initialEntries={['/dashboard']}><AuthenticatedApp me={me} onLogout={() => {}} onProfile={() => {}}/></MemoryRouter></LocaleContext.Provider>))
+  expect(host.querySelector('section[aria-label="Les personnes de mes familles"]')?.textContent).toContain('Aucune personne dans vos familles')
 })
 
 it.each(['/wishes', '/users/child/wishes'])('saves ten rapid arrow moves with one PATCH and no unrelated GETs on %s', async path => {
