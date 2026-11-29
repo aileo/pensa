@@ -101,9 +101,9 @@ export function FamilyManagement({ family, busy, perform, handleError, onRename 
 export function RoleBadges({ person }: { person: Person }) {
   const { t } = useTranslation()
   return <>
-    {person.householdAdmin && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700">{t('Admin du foyer')}</span>}
-    {person.familyAdmin && <span className="rounded-full bg-clay-50 px-2 py-0.5 text-[11px] font-bold text-clay-600">{t('Admin de la famille')}</span>}
-    {person.managed && <span className="rounded-full bg-sage-50 px-2 py-0.5 text-[11px] font-bold text-sage-700">{t('Géré par le foyer')}</span>}
+    {person.householdAdmin && <span className="whitespace-nowrap rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700">{t('Admin du foyer')}</span>}
+    {person.familyAdmin && <span className="whitespace-nowrap rounded-full bg-clay-50 px-2 py-0.5 text-[11px] font-bold text-clay-600">{t('Admin de la famille')}</span>}
+    {person.managed && <span className="whitespace-nowrap rounded-full bg-sage-50 px-2 py-0.5 text-[11px] font-bold text-sage-700">{t('Géré par le foyer')}</span>}
   </>
 }
 
@@ -111,7 +111,7 @@ export function PersonRow({ person, me, onPerson, children }: { person: Person; 
   const { t } = useTranslation()
   const self = String(person.id) === String(me.id)
   return <li className="flex flex-wrap items-center gap-3 py-3">
-    <button className="flex min-h-11 w-full min-w-0 items-center gap-3 text-left hover:text-brand-700 lg:min-h-0 lg:w-auto lg:flex-1" onClick={() => onPerson(person)} aria-label={self ? t('Voir mes envies') : t('Voir les envies de {name}', { name: nameOf(person) })}>
+    <button className="flex min-h-11 min-w-0 grow basis-[min(100%,16rem)] items-center gap-3 text-left hover:text-brand-700" onClick={() => onPerson(person)} aria-label={self ? t('Voir mes envies') : t('Voir les envies de {name}', { name: nameOf(person) })}>
       <Avatar person={person} size="sm"/>
       <span className="min-w-0"><span className="block truncate font-semibold">{nameOf(person)}{self && <span className="muted font-normal"> {t('(vous)')}</span>}</span><span className="mt-1 flex flex-wrap gap-1"><RoleBadges person={person}/></span></span>
     </button>
