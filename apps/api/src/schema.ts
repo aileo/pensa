@@ -72,3 +72,61 @@ export const history = pgTable('history', {
   id: id(), reservationId: uuid('reservation_id').notNull().unique().references(() => reservations.id),
   recipientId: uuid('recipient_id').notNull().references(() => users.id), snapshot: jsonb('snapshot').notNull(), createdAt: created(),
 });
+
+export const pushConfiguration = pgTable('push_configuration', {
+  id: integer('id').primaryKey().default(1),
+  publicKey: text('public_key').notNull(),
+  privateKey: text('private_key').notNull(),
+  createdAt: created(),
+}, t => [check('push_configuration_singleton', sql`${t.id}=1`)]);
+
+export const notificationSettings = pgTable('notification_settings', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  locale: text('locale').notNull().default('fr'),
+  timeZone: text('time_zone').notNull().default('UTC'),
+  initialized: boolean('initialized').notNull().default(false),
+  createdAt: created(),
+});
+export const notificationPreferences = pgTable('notification_preferences', {
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  type: text('type').notNull(),
+  inApp: boolean('in_app').notNull().default(true),
+  push: boolean('push').notNull().default(false),
+}, t => [primaryKey({ columns: [t.userId, t.type] })]);
+// A channel-specific row is both the durable outbox and, once ready, an inbox item.
+export const notifications = pgTable('notifications', {
+  id: id(), userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  type: text('type').notNull(), channel: text('channel').notNull(), eventKey: text('event_key').notNull(),
+  groupKey: text('group_key').notNull(), payload: jsonb('payload').notNull(),
+  dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
+  readyAt: timestamp('ready_at', { withTimezone: true }),
+  readAt: timestamp('read_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  createdAt: created(),
+}, t => [
+  uniqueIndex('notification_event_channel').on(t.userId, t.channel, t.eventKey),
+  index('notification_due').on(t.dueAt).where(sql`${t.readyAt} IS NULL`),
+  index('notification_inbox').on(t.userId, t.createdAt),
+]);
+export const pushSubscriptions = pgTable('push_subscriptions', {
+  id: id(), userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  sessionHash: text('session_hash').notNull().references(() => sessions.tokenHash, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull().unique(), p256dh: text('p256dh').notNull(), auth: text('auth').notNull(),
+  createdAt: created(),
+});
+export const notificationDeliveries = pgTable('notification_deliveries', {
+  id: id(),
+  notificationId: uuid('notification_id').notNull().references(() => notifications.id, { onDelete: 'cascade' }),
+  subscriptionId: uuid('subscription_id').notNull().references(() => pushSubscriptions.id, { onDelete: 'cascade' }),
+  attempts: integer('attempts').notNull().default(0),
+  dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  outcome: text('outcome'),
+}, t => [
+  uniqueIndex('notification_device_delivery').on(t.notificationId, t.subscriptionId),
+  index('notification_delivery_due').on(t.dueAt).where(sql`${t.completedAt} IS NULL`),
+]);
+export const notificationOccurrences = pgTable('notification_occurrences', {
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  channel: text('channel').notNull(), identity: text('identity').notNull(), createdAt: created(),
+}, t => [primaryKey({ columns: [t.userId, t.channel, t.identity] })]);

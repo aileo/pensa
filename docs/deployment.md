@@ -75,6 +75,65 @@ variables configure the database container, so each credential is written once.
 There is no session secret to set: sessions are random tokens stored in the
 database, so nothing has to be kept in step between restarts.
 
+### Notification worker and browser push
+
+The `worker` service runs `node dist/notification-worker.js` from the **same API
+image**. In production it waits for the migrated API to become healthy; it does
+not expose an HTTP port. Its healthcheck reads a heartbeat updated after each
+successful iteration. Multiple workers are safe: PostgreSQL transactions and
+row locks prevent duplicate inbox creation and concurrent device delivery.
+No Redis, hosted queue or paid notification account is required.
+
+Use API and web images that include this feature. Older published images do
+not contain the worker entry point: the stable overlay therefore leaves the
+worker disabled while pinned to the pre-notification release. To preview
+notifications, use the production stack without that overlay and point
+`API_IMAGE`/`WEB_IMAGE` at images built from this checkout. When publishing the
+first notification release, align the worker's pin with the API and remove its
+`notifications-unreleased` profile. Do not enable that profile with old images.
+
+No VAPID setup is required. After migrations, the API generates a signing key
+pair on first startup and stores it in PostgreSQL. The API and worker reuse the
+same pair across concurrent starts, restarts, upgrades and container replacement.
+Back up the database to preserve this identity; backups contain the private key
+and must be protected. Only the public key is exposed to browsers.
+
+Existing externally managed keys remain supported: set **both**
+`VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` on the API and worker. These override,
+but do not replace, the automatic identity. Partial or invalid overrides fail
+startup explicitly. Changing or removing an override changes the active push
+identity, so subscribed browsers must subscribe again. Never commit a private key.
+`VAPID_SUBJECT` is optional and can provide your own operator contact.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `VAPID_PUBLIC_KEY` | generated and persisted | optional public-key override; requires the private key too |
+| `VAPID_PRIVATE_KEY` | generated and persisted | optional server-only private-key override; requires the public key too |
+| `VAPID_SUBJECT` | `https://github.com/aileo/pensa` | HTTPS contact URL or `mailto:` operator address |
+| `NOTIFICATION_RETENTION_DAYS` | `90` | positive inbox retention duration in days |
+| `NOTIFICATION_PUSH_EXPIRY_HOURS` | `24` | positive pending-push lifetime from logical due time |
+
+Both retention settings apply to the API and worker. Invalid nonpositive or
+nonfinite values fail worker startup. Pending push expires independently of
+inbox retention. Terminal failures and retry attempts are logged without gift
+content, endpoints or subscription keys. Transient errors receive up to five
+attempts with exponential backoff and `Retry-After`; HTTP 404/410 removes a
+device subscription. External delivery remains best-effort/at-least-once.
+
+Serve Pensa over HTTPS (localhost is the development exception), including
+`/notification-worker.js` at the origin root. Supported endpoints cover Google
+FCM, Mozilla, Windows and Apple push services. Browser/OS support varies;
+iOS/iPadOS requires a supported version and installation on the Home Screen.
+Users explicitly subscribe each device and choose each notification type.
+Devices must retain an authenticated session; the service worker rechecks
+account identity and authorization before showing detailed content.
+
+Account time zones determine the 09:00 digest and 21:00-09:00 push quiet hours,
+including DST. The worker polls every 30 seconds; restart recovery processes
+the current local day's digest only. Detailed gift information can appear on
+the lock screen, and delivered messages cannot reliably be recalled.
+Email delivery is intentionally excluded.
+
 ### First account
 
 Set together, these create the first account on the first start — see
@@ -195,8 +254,9 @@ services:
 ## Health
 
 `GET /api/health` answers `{"status":"ok"}`, and `503` when the database cannot
-be queried. Both containers already declare a Docker health check; use the same
-endpoint for an external monitor or a Kubernetes probe.
+be queried. The API and web images declare Docker health checks; use the same
+endpoint for an external monitor or a Kubernetes probe. The notification worker
+has a separate heartbeat check declared in Compose.
 
 ## Upgrading
 
@@ -222,9 +282,10 @@ backup first — see below.
 | `latest` | anything lands on `main` | trying out what is coming, knowing it is unreleased |
 
 `compose.prod.yaml` alone uses `latest`, which tracks the `main` branch and
-therefore carries code that has not been released. `compose.stable.yaml` is a
-two-line overlay naming the latest release; it is always used *alongside* the
-main file, never on its own:
+therefore carries code that has not been released. `compose.stable.yaml` pins
+the API, worker and web images to the latest release; it is always used
+*alongside* the main file, never on its own. Until that release includes
+notifications, the overlay keeps the worker behind an inactive profile:
 
 ```sh
 docker compose -f compose.prod.yaml -f compose.stable.yaml up -d
@@ -233,7 +294,7 @@ docker compose -f compose.prod.yaml -f compose.stable.yaml up -d
 There is no moving `stable` tag on purpose. A pointer that changes under you
 means an unplanned `pull` can bring in a behaviour change you never read about
 — and below `1.0`, a minor bump may do exactly that. Every release updates the
-two lines of this file instead, so upgrading always starts with a diff.
+image pins in this file instead, so upgrading always starts with a diff.
 
 To pin a version yourself instead, set the image variables in your `.env`:
 

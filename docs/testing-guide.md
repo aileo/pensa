@@ -633,13 +633,13 @@ BOOTSTRAP_FAMILY="Famille Durand" API_IMAGE=pensa-api:local WEB_IMAGE=pensa-web:
 docker compose -f compose.prod.yaml -f compose.stable.yaml config | grep image
 ```
 
-- [ ] Both images read the version of the latest release — the same number as the newest
-      heading in the changelog, never a moving tag. The overlay only replaces the two image
-      names; everything else — ports, variables, volumes — must still come from
-      `compose.prod.yaml`.
+- [ ] The API, worker and web image pins name the latest release — the same number as the
+      newest heading in the changelog, never a moving tag. Ports, variables and volumes
+      still come from `compose.prod.yaml`. Until the pinned release includes notifications,
+      the overlay also keeps the worker behind the inactive `notifications-unreleased` profile.
 - [ ] `docker compose -f compose.prod.yaml -f compose.stable.yaml pull` succeeds, which means
       the release workflow published that exact version for your architecture.
-- [ ] After a release, the two lines name the new version. This file is updated by hand at
+- [ ] After a release, all image pins name the new version. This file is updated by hand at
       release time, so a forgotten bump leaves deployments one version behind.
 
 ### 4.4 After the first publication to GHCR

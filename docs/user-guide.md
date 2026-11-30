@@ -63,6 +63,44 @@ Two fields in your profile are doing work in the background:
 Everything else — your name, your email, your password — is what you would
 expect.
 
+## Notifications
+
+Open **Notifications** from the menu or the unread counter in the header.
+Read an item, follow its links, show only unread messages or mark everything
+read. The inbox refreshes when you return to the app and while it is open.
+
+In **Notification preferences** (also on your profile), choose **In-app** and
+**Browser push** separately for each type: new wishes, approaching occasions,
+gift progress, requests received, requests accepted, requests declined, being
+added to a gift, cancellations and empty managed wishlists. In-app starts on;
+push starts off. You can enable push without keeping that type in the inbox.
+Turning off an in-app type hides its old messages and unread count too.
+Re-enabling shows retained, still-accessible messages again, preserving their
+read state, but never restarts cancelled sends or backfills missed activity.
+
+Wishlist additions are grouped after one hour without additions, with a
+four-hour maximum wait. Occasion digests arrive 14 and 3 days beforehand at
+09:00 in your chosen time zone, even when a gift is already planned. Only
+household administrators receive empty managed-list reminders. Notifications
+never reveal gifts meant for you.
+
+To receive push, enable the desired types and choose **Allow push on this
+device**. Permission is requested only after this action. Your administrator
+must serve Pensa over HTTPS; push keys are configured automatically. Browser
+support varies. On iPhone/iPad,
+use a supported iOS version and add Pensa to the Home Screen first. Keep an
+authenticated session on the subscribed browser: Pensa checks the account
+before displaying a message. Signing out unsubscribes that session's device.
+
+**Gift details can appear on the lock screen.** Avoid subscribing shared
+devices if that would spoil a surprise. Delivered OS messages cannot reliably
+be recalled. Push is best-effort and waits between 21:00 and 09:00 in your
+notification time zone. **Unsubscribe this device** affects only this browser;
+**Disable all push notifications** switches off every type across your devices.
+The inbox works without push. Email is not included.
+
+![Independent notification controls for each type and channel](images/en/notifications.png)
+
 ## Writing your wish list
 
 Your list is a list of **wishes**. A wish is a title, and optionally a link, a

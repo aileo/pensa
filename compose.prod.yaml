@@ -23,7 +23,7 @@ services:
     restart: unless-stopped
   api:
     image: ${API_IMAGE:-ghcr.io/aileo/pensa-api:latest}
-    environment:
+    environment: &api-environment
       # One set of credentials, shared with the database above: the API builds its connection
       # from these fields. Set DATABASE_URL instead to point at a database hosted elsewhere.
       POSTGRES_HOST: ${POSTGRES_HOST:-db}
@@ -51,10 +51,27 @@ services:
       BOOTSTRAP_BIRTH_DATE: ${BOOTSTRAP_BIRTH_DATE:-}
       BOOTSTRAP_HOUSEHOLD: ${BOOTSTRAP_HOUSEHOLD:-}
       BOOTSTRAP_FAMILY: ${BOOTSTRAP_FAMILY:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      NOTIFICATION_RETENTION_DAYS: ${NOTIFICATION_RETENTION_DAYS:-90}
+      NOTIFICATION_PUSH_EXPIRY_HOURS: ${NOTIFICATION_PUSH_EXPIRY_HOURS:-24}
     depends_on:
       db:
         condition: service_healthy
     restart: unless-stopped
+  worker:
+    image: ${API_IMAGE:-ghcr.io/aileo/pensa-api:latest}
+    command: ["node", "dist/notification-worker.js"]
+    environment: *api-environment
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "if(Date.now()-Date.parse(require('fs').readFileSync(require('path').join(require('os').tmpdir(),'pensa-notification-worker'),'utf8'))>120000)process.exit(1)"]
+      interval: 30s
+      start_period: 60s
   web:
     image: ${WEB_IMAGE:-ghcr.io/aileo/pensa-web:latest}
     environment:

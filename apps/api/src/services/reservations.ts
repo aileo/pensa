@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { Person, Wish, Reservation, RouteDeps } from '../app.js';
+import { emitReservation, lockNotificationRecipients } from '../notification-events.js';
 
 type Actor = Pick<Person, 'id' | 'household_id'>;
 type OccasionSelection = z.infer<RouteDeps['occasionInput']>;
@@ -48,7 +49,6 @@ export type UpdateReservationInput = {
 export const createReservationService = (deps: ReservationServiceDeps) => {
   const {
     query,
-    first,
     fail,
     pool,
     setOccasions,
@@ -107,6 +107,7 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
       ).rows[0];
       await setOccasions(client, r.id, wish.owner_id, actor.household_id, d.occasionIds);
       await setParticipants(client, r.id, wish.owner_id, actor.id, d.participantIds);
+      await emitReservation(client, 'participant_added', actor.id, r.id, {}, d.participantIds);
       await client.query('COMMIT');
       return await reservationDetails(
         { ...r, owner_id: wish.owner_id, deleted_at: null, gifted_at: null },
@@ -158,6 +159,7 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
       ).rows[0];
       await setOccasions(client, r.id, d.recipientId, actor.household_id, d.occasionIds);
       await setParticipants(client, r.id, d.recipientId, actor.id, d.participantIds);
+      await emitReservation(client, 'participant_added', actor.id, r.id, {}, d.participantIds);
       await client.query('COMMIT');
       return await reservationDetails(
         { ...r, owner_id: d.recipientId, deleted_at: null, gifted_at: null, off_list: true },
@@ -249,7 +251,15 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
         if (!moves[r.status]?.includes(d.status)) fail(409, 'Transition de statut interdite');
       }
       if (d.occasionIds) await setOccasions(client, id, r.owner_id, actor.household_id, d.occasionIds);
-      if (d.participantIds) await setParticipants(client, id, r.owner_id, r.creator_id, d.participantIds);
+      if (d.participantIds) {
+        const before = (await client.query<{ user_id: string }>(
+          'SELECT user_id FROM participants WHERE reservation_id=$1', [id],
+        )).rows.map(p => p.user_id);
+        await setParticipants(client, id, r.owner_id, r.creator_id, d.participantIds);
+        await lockNotificationRecipients(client, [...d.participantIds, r.creator_id]);
+        await emitReservation(client, 'participant_added', actor.id, id, {},
+          d.participantIds.filter(userId => !before.includes(userId)));
+      }
       if (d.gift) {
         if (!r.off_list) fail(409, 'Seul un cadeau hors liste peut être modifié');
         await client.query('UPDATE wishes SET title=$1,description=$2,price=$3,url=$4,image=$5 WHERE id=$6', [
@@ -301,6 +311,9 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
           }),
         ]);
       }
+      if (d.status && d.status !== r.status) {
+        await emitReservation(client, 'reservation_progress', actor.id, id, { status: d.status });
+      }
       await client.query('COMMIT');
       return await reservationDetails({ ...r, status: d.status ?? r.status }, actor.id);
     } catch (e) {
@@ -314,15 +327,27 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
   const cancel = async (actorId: string, id: string) => {
     const r = await getReservation(id, actorId);
     if (!(await canManageReservation(r.id, actorId))) fail(403, 'Gestion de la réservation requise');
-    const row = await first(
-      `UPDATE reservations r SET cancelled_at=now() WHERE r.id=$1 AND ${reservationManagement('$2')}
-      AND cancelled_at IS NULL AND status!='gifted' RETURNING id`,
-      [r.id, actorId],
-    );
-    if (!row) fail(409, 'Réservation terminée');
-    if (r.off_list)
-      await query('UPDATE wishes SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL', [r.wish_id]);
-    return { ok: true };
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM wishes WHERE id=$1 FOR UPDATE', [r.wish_id]);
+      const row = (await client.query(
+        `UPDATE reservations r SET cancelled_at=now() WHERE r.id=$1 AND ${reservationManagement('$2')}
+        AND cancelled_at IS NULL AND status!='gifted' RETURNING id`,
+        [r.id, actorId],
+      )).rows[0];
+      if (!row) fail(409, 'Réservation terminée');
+      if (r.off_list)
+        await client.query('UPDATE wishes SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL', [r.wish_id]);
+      await emitReservation(client, 'reservation_cancelled', actorId, r.id);
+      await client.query('COMMIT');
+      return { ok: true };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   };
 
   const createRequest = async (actorId: string, id: string) => {
@@ -349,6 +374,9 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
         ).rowCount
       )
         fail(409, 'Déjà participant');
+      const previous = (await client.query<{ status: string }>(
+        'SELECT status FROM requests WHERE reservation_id=$1 AND user_id=$2', [r.id, actorId],
+      )).rows[0];
       const row = (
         await client.query(
           `INSERT INTO requests(reservation_id,user_id) VALUES($1,$2)
@@ -356,6 +384,12 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
           [r.id, actorId],
         )
       ).rows[0];
+      if (previous?.status !== 'pending') {
+        const managers = (await client.query<{ id: string }>(`SELECT u.id FROM users u
+          JOIN reservations r ON r.id=$1 WHERE ${reservationManagement('u.id')}`,
+        [r.id])).rows.map(p => p.id);
+        await emitReservation(client, 'participation_requested', actorId, r.id, { requestId: row.id }, managers);
+      }
       await client.query('COMMIT');
       return row;
     } catch (e) {
@@ -420,6 +454,8 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
           q.user_id,
         ]);
       }
+      await emitReservation(client, status === 'accepted' ? 'participation_accepted' : 'participation_refused',
+        actorId, r.id, { requestId: requestId.data }, [q.user_id]);
       await client.query('COMMIT');
       return { status };
     } catch (e) {

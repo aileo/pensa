@@ -23,17 +23,47 @@ services:
       - ./apps/api:/app
       - ./packages:/packages:ro
       - api_modules:/app/node_modules
-    environment:
+    environment: &api-environment
       DATABASE_URL: ${DATABASE_URL:-postgres://pensa:pensa@db:5432/pensa}
       PORT: 3000
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
       # Local development is a sandbox: sign up freely, without inventing an invitation first.
       OPEN_REGISTRATION: ${OPEN_REGISTRATION:-true}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      NOTIFICATION_RETENTION_DAYS: ${NOTIFICATION_RETENTION_DAYS:-90}
+      NOTIFICATION_PUSH_EXPIRY_HOURS: ${NOTIFICATION_PUSH_EXPIRY_HOURS:-24}
     depends_on:
       db:
         condition: service_healthy
     ports:
       - "3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      start_period: 30s
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+      args:
+        APP_DIR: apps/api
+    working_dir: /app
+    command: npm run notifications
+    volumes:
+      - ./apps/api:/app
+      - ./packages:/packages:ro
+      - api_modules:/app/node_modules
+    environment: *api-environment
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "if(Date.now()-Date.parse(require('fs').readFileSync(require('path').join(require('os').tmpdir(),'pensa-notification-worker'),'utf8'))>120000)process.exit(1)"]
+      interval: 30s
+      start_period: 60s
   web:
     build:
       context: .

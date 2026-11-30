@@ -1,5 +1,28 @@
 export type Id = string | number
 
+export const notificationTypes = [
+  'wishlist_additions', 'occasion_reminder', 'reservation_progress',
+  'participation_requested', 'participation_accepted', 'participation_refused',
+  'participant_added', 'reservation_cancelled', 'managed_list_empty',
+] as const
+export type NotificationType = typeof notificationTypes[number]
+export type NotificationChannel = 'in_app' | 'push'
+export type NotificationPreferences = {
+  locale: 'fr' | 'en'
+  timeZone: string
+  types: Record<NotificationType, Record<NotificationChannel, boolean>>
+}
+export type NotificationItem = {
+  id: string
+  type: NotificationType | 'daily_digest'
+  title: string
+  body: string
+  createdAt: string
+  read: boolean
+  links: { label: string; path: string }[]
+}
+export type NotificationPage = { items: NotificationItem[]; unreadCount: number; nextCursor: string | null }
+
 export type Person = {
   id: Id
   firstName?: string

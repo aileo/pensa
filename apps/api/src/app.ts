@@ -12,6 +12,8 @@ import { pool, query } from './db.js';
 import { createDefaultOccasions } from './family.js';
 import { preview } from './metadata.js';
 import { historyEntry } from './history.js';
+import { createNotificationService } from './services/notifications.js';
+import { registerNotificationRoutes } from './routes/notifications.js';
 
 export type Person = { id: string; household_id: string; first_name: string; last_name: string; email: string | null; birth_date: Date | string; name_day: string | null; avatar: string | null; household_admin?: boolean; password_hash?: string | null; managed?: boolean };
 type AuthRequest = Request & { person?: Person };
@@ -80,6 +82,9 @@ const english: Record<string, string> = {
   'Conflit': 'Conflict',
   'Corps trop volumineux': 'Request body too large',
   'Erreur serveur': 'Server error',
+  'Notification introuvable': 'Notification not found',
+  'Abonnement déjà utilisé': 'Subscription already belongs to another account',
+  'Notifications push indisponibles': 'Browser push is unavailable',
   'Trop de requêtes': 'Too many requests',
 };
 const localized = (req: Request, message: string) =>
@@ -364,7 +369,7 @@ const occasionMonthDay = (r: { kind: string; month: number | null; day: number |
     r.kind === 'name_day' ? Number(recipient?.name_day?.slice(3, 5)) : r.day;
   return { month: month || null, day: day || null };
 };
-const upcoming = async (viewer: Person, recipientId: string) => {
+const upcoming = async (viewer: Pick<Person, 'id' | 'household_id'>, recipientId: string, now = new Date()) => {
   if (!await visible(viewer.id, recipientId)) fail(403, 'Personne inaccessible');
   const allRows = await query<{ id: string; name: string; kind: string; month: number | null; day: number | null }>(`SELECT DISTINCT o.* FROM occasions o JOIN memberships m ON m.family_id=o.family_id
     JOIN users recipient ON recipient.household_id=m.household_id
@@ -377,7 +382,6 @@ const upcoming = async (viewer: Person, recipientId: string) => {
     seen.add(key); return true;
   });
   const recipient = await first<Person>('SELECT * FROM users WHERE id=$1', [recipientId]);
-  const now = new Date();
   const results = rows.map(r => {
     const { month, day } = occasionMonthDay(r, recipient);
     if (!month || !day) return { ...r, nextDate: null };
@@ -421,7 +425,7 @@ const wishUpdate = z.strictObject({
 });
 
 export type Reservation = { id: string; wish_id: string; creator_id: string; status: string; open_to_contributions: boolean; cancelled_at: Date | null; created_at: Date; owner_id: string; deleted_at: Date | null; gifted_at: Date | null; off_list?: boolean };
-const reservationManagement = (viewer: '$1' | '$2') => `(r.creator_id=${viewer} OR EXISTS(
+const reservationManagement = (viewer: '$1' | '$2' | 'u.id') => `(r.creator_id=${viewer} OR EXISTS(
   SELECT 1 FROM participants p JOIN users participant ON participant.id=p.user_id
   JOIN users organizer ON organizer.id=r.creator_id AND organizer.household_id=participant.household_id
   WHERE p.reservation_id=r.id AND p.user_id=${viewer}))`;
@@ -491,6 +495,8 @@ const withRequestStatus = async (r: Reservation, viewer: string) => ({
 
 const routeDeps = { pool, query, person, fail, uuid, first, visible, ownFamily, birthday, isManaged, publicPerson, requireHouseholdAdmin, requireOwnHouseholdAdmin, managedMember, curates, householdMembers, token, digest, hash, HttpError, nameDay, createDefaultOccasions, occasionData, upcoming, occasionMonthDay, wishFilters, preview, previewLimit, previewErrors, wishInput, wishUpdate, tags, httpUrl, getReservation, reservationDetails, canManageReservation, reservationManagement, occasionInput, setOccasions, setParticipants, giftFields, offListVisibility, withRequestStatus };
 export type RouteDeps = typeof routeDeps;
+export const notifications = createNotificationService(routeDeps);
+registerNotificationRoutes(api, routeDeps, notifications);
 const wishes = createWishService(routeDeps);
 registerFamilyRoutes(api, routeDeps);
 registerWishRoutes(api, routeDeps, wishes);

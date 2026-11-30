@@ -13,6 +13,7 @@ export const pagePath: Record<Page, string> = {
   history: '/history',
   search: '/search',
   profile: '/profile',
+  notifications: '/notifications',
 }
 
 export type RouteMatch =
@@ -20,7 +21,7 @@ export type RouteMatch =
   | { page: 'families'; familyId?: string }
   | { page: 'personWishes'; personId: string }
   | { page: 'reservations'; reservationId?: string }
-  | { page: 'dashboard' | 'household' | 'history' | 'search' | 'profile' }
+  | { page: 'dashboard' | 'household' | 'history' | 'search' | 'profile' | 'notifications' }
   | { page: 'notFound' }
 
 export function matchRoute(pathname: string): RouteMatch {
@@ -44,6 +45,7 @@ export function matchRoute(pathname: string): RouteMatch {
   if (matchPath('/history', pathname)) return { page: 'history' }
   if (matchPath('/search', pathname)) return { page: 'search' }
   if (matchPath('/profile', pathname)) return { page: 'profile' }
+  if (matchPath('/notifications', pathname)) return { page: 'notifications' }
   return { page: 'notFound' }
 }
 

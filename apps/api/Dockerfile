@@ -21,6 +21,8 @@ WORKDIR /app
 RUN apk add --no-cache wget
 COPY --from=deps /app/apps/api/node_modules ./node_modules
 COPY --from=build /app/apps/api/dist/apps/api/src ./dist
+COPY --from=build /app/apps/api/dist/packages /packages
+COPY packages/contracts/package.json /packages/contracts/package.json
 COPY apps/api/package.json ./package.json
 # The migrations ship with the code: src/migrate.ts resolves ../drizzle relative to dist/.
 COPY apps/api/drizzle ./drizzle

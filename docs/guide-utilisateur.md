@@ -66,6 +66,49 @@ Le reste — nom, e-mail, mot de passe — est ce à quoi vous vous attendez.
 
 ![La page de profil](images/fr/profile.png)
 
+## Notifications
+
+Ouvrez **Notifications** dans le menu ou avec le compteur de messages non lus
+dans l'en-tête. Consultez un message, suivez ses liens, filtrez les messages
+non lus ou marquez tout comme lu. La boîte s'actualise au retour dans
+l'application et tant qu'elle reste ouverte.
+
+Dans **Préférences de notification** (également sur votre profil), choisissez
+**Dans l'application** et **Push navigateur** séparément pour chaque type :
+nouvelles envies, occasions à venir, avancement des cadeaux, demandes reçues,
+participations acceptées ou refusées, ajout à un cadeau, annulations et listes
+gérées vides. Les notifications internes sont activées par défaut, le push
+est désactivé. Vous pouvez activer le push sans conserver ce type dans la boîte.
+Désactiver un type dans l'application masque aussi ses anciens messages et leur
+compteur. Le réactiver réaffiche les messages conservés encore accessibles,
+avec leur état de lecture, sans relancer les envois annulés ni rattraper les
+événements survenus pendant la désactivation.
+
+Les ajouts d'envies sont regroupés après une heure sans ajout, avec une attente
+maximale de quatre heures. Les rappels d'occasions arrivent 14 et 3 jours avant,
+à 09:00 dans le fuseau choisi, même si un cadeau est déjà prévu. Seuls les
+administrateurs du foyer reçoivent les rappels de listes gérées vides. Aucun
+message ne révèle les cadeaux qui vous sont destinés.
+
+Pour recevoir le push, activez les types souhaités puis choisissez **Autoriser
+le push sur cet appareil**. L'autorisation n'est demandée qu'après cette action.
+L'administrateur doit utiliser HTTPS ; les clés push sont configurées
+automatiquement. La prise en charge
+dépend du navigateur. Sur iPhone/iPad, utilisez une version compatible d'iOS
+et ajoutez d'abord Pensa à l'écran d'accueil. Gardez une session authentifiée
+dans le navigateur abonné : Pensa vérifie le compte avant d'afficher un message.
+La déconnexion désabonne l'appareil associé à cette session.
+
+**Les détails des cadeaux peuvent apparaître sur l'écran verrouillé.** Évitez
+d'abonner un appareil partagé si cela risque de gâcher une surprise. Un message
+déjà livré ne peut pas être retiré de façon fiable. Le push n'est pas garanti
+et attend entre 21:00 et 09:00 dans le fuseau des notifications.
+**Désabonner cet appareil** ne concerne que ce navigateur ; **Désactiver tous
+les push** désactive chaque type sur tous vos appareils. La boîte fonctionne
+sans push. Les e-mails ne sont pas inclus.
+
+![Choix indépendants des types et canaux de notification](images/fr/notifications.png)
+
 ## Écrire sa liste d'envies
 
 Votre liste est une liste d'**envies**. Une envie, c'est un titre, et
