@@ -6,7 +6,7 @@ import { useTranslation } from '../../language-context'
 import { localizeMessage, occasionLabel } from '../../locale'
 import { backActions, nextActions, occurrences, occasionWithYear, requestLabels, sameSelection, selectionOf, statusLabels, statusOrder, type OccasionOption } from './model'
 
-function useParticipantCandidates(recipientId: Id | undefined, me: Person) {
+function useParticipantCandidates(recipientId: Id | undefined, organizer: Person) {
   const { t } = useTranslation()
   const [result, setResult] = useState<{ recipient: string; people: Person[]; error: string }>()
   const recipient = recipientId ? String(recipientId) : ''
@@ -19,7 +19,7 @@ function useParticipantCandidates(recipientId: Id | undefined, me: Person) {
     return () => { active = false }
   }, [recipient, t])
   const current = result?.recipient === recipient ? result : undefined
-  return { people: current?.people.filter(person => String(person.id) !== String(me.id)) ?? [], ready: !!current && !current.error, error: current?.error ?? '' }
+  return { people: current?.people.filter(person => String(person.id) !== String(organizer.id)) ?? [], ready: !!current && !current.error, error: current?.error ?? '' }
 }
 
 function ParticipantOptions({ people, selected, onToggle, ready, error }: { people: Person[]; selected: Id[]; onToggle: (id: Id) => void; ready: boolean; error: string }) {
@@ -56,12 +56,12 @@ function StatusStepper({ status, cancelled }: { status: string; cancelled?: bool
 export function ReservationForm({ wish, reservations, occasions, people, me, busy, perform }: { wish: Wish; reservations: Reservation[]; occasions: Occasion[]; people: Person[]; me: Person; busy: boolean; perform: (action: () => Promise<unknown>, success: string, close?: boolean) => Promise<boolean> }) {
   const { t } = useTranslation()
   const existing = reservations.find(item => String(item.wishId) === String(wish.id) && !item.cancelled && item.status !== 'gifted') || wish.reservation
-  const mine = existing && String(existing.creator?.id) === String(me.id)
+  const canManage = existing?.canManage
   const [selectedOccasions, setSelectedOccasions] = useState<OccasionSelection[]>(existing?.occasionIds || existing?.occasions?.map(selectionOf).filter((item): item is OccasionSelection => item !== null) || [])
   const changedOccasions = useRef(false)
   const [selectedParticipants, setSelectedParticipants] = useState<Id[]>(existing?.participantIds || existing?.participants?.map(person => person.id) || [])
   const [open, setOpen] = useState(existing?.openToContributions ?? false)
-  const candidates = useParticipantCandidates(wish.ownerId, me)
+  const candidates = useParticipantCandidates(wish.ownerId, existing?.creator ?? me)
   const togglePerson = (id: Id) => setSelectedParticipants(values => values.some(value => String(value) === String(id)) ? values.filter(value => String(value) !== String(id)) : [...values, id])
   useEffect(() => {
     const first = occasions.map(selectionOf).find((item): item is OccasionSelection => item !== null)
@@ -69,7 +69,7 @@ export function ReservationForm({ wish, reservations, occasions, people, me, bus
       setSelectedOccasions(current => current.length || changedOccasions.current ? current : [first])
     }
   }, [occasions, existing])
-  if (existing && !mine) return <div><p className="mb-4 text-sm text-ink-500">{t('Cette envie est réservée par')} <strong>{nameOf(existing.creator)}</strong>.</p>{existing.participants?.length ? <p className="muted mb-4">{t('Participants :')} {existing.participants.map(nameOf).join(', ')}</p> : null}{existing.participants?.some(person => String(person.id) === String(me.id)) ? <p className="muted">{t('Vous participez déjà à ce cadeau.')}</p> : existing.openToContributions ? <button disabled={busy} className="primary w-full" onClick={() => { void perform(() => api(`/reservations/${existing.id}/requests`, json('POST', {})), t('Demande de participation envoyée.')) }}>{t('Demander à participer')}</button> : <p className="muted">{t('Cette réservation n’est pas ouverte aux participations.')}</p>}</div>
+  if (existing && !canManage) return <div><p className="mb-4 text-sm text-ink-500">{t('Cette envie est réservée par')} <strong>{nameOf(existing.creator)}</strong>.</p>{existing.participants?.length ? <p className="muted mb-4">{t('Participants :')} {existing.participants.map(nameOf).join(', ')}</p> : null}{existing.participants?.some(person => String(person.id) === String(me.id)) ? <p className="muted">{t('Vous participez déjà à ce cadeau.')}</p> : existing.openToContributions ? <button disabled={busy} className="primary w-full" onClick={() => { void perform(() => api(`/reservations/${existing.id}/requests`, json('POST', {})), t('Demande de participation envoyée.')) }}>{t('Demander à participer')}</button> : <p className="muted">{t('Cette réservation n’est pas ouverte aux participations.')}</p>}</div>
   const options = occurrences(occasions, existing?.occasions)
   const owner = people.find(person => String(person.id) === String(wish.ownerId))
   return <form onSubmit={event => { event.preventDefault(); if (!candidates.ready) return; const body = { occasionIds: selectedOccasions, participantIds: eligibleSelections(selectedParticipants, candidates.people), openToContributions: open }; void perform(() => existing ? api(`/reservations/${existing.id}`, json('PATCH', body)) : api('/reservations', json('POST', { wishId: wish.id, ...body })), existing ? t('Réservation mise à jour.') : t('Envie réservée !')) }}>
@@ -159,8 +159,8 @@ export function ReservationRow({ reservation, users, me, busy, perform, onStatus
   useEffect(() => { if (focused) card.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, [focused])
   const statusText = (value: string) => Object.prototype.hasOwnProperty.call(statusLabels, value) ? t(statusLabels[value]) : localizeMessage(value, locale)
   const requestText = (value: string) => Object.prototype.hasOwnProperty.call(requestLabels, value) ? t(requestLabels[value]) : localizeMessage(value, locale)
-  const creator = reservation.creator?.id === me.id
-  const editable = creator && !reservation.cancelled && reservation.status !== 'gifted'
+  const canManage = reservation.canManage
+  const editable = canManage && !reservation.cancelled && reservation.status !== 'gifted'
   const [editing, setEditing] = useState(false)
   const current = (reservation.status || 'reserved') as ReservationStatus
   const index = statusOrder.indexOf(current)
@@ -172,15 +172,15 @@ export function ReservationRow({ reservation, users, me, busy, perform, onStatus
   const [participantIds, setParticipantIds] = useState<Id[]>(reservation.participants?.map(person => person.id) || [])
   const [available, setAvailable] = useState<Occasion[]>([])
   const [recipientId, setRecipientId] = useState<Id | undefined>()
-  const participantCandidates = useParticipantCandidates(editing ? recipientId : undefined, me)
+  const participantCandidates = useParticipantCandidates(editing && editable ? recipientId : undefined, reservation.creator ?? me)
   const [requests, setRequests] = useState<ParticipationRequest[]>([])
   const [localError, setLocalError] = useState('')
   useEffect(() => {
-    if (!creator) return
+    if (!canManage) return
     let active = true
     api<ParticipationRequest[]>(`/reservations/${reservation.id}/requests`).then(value => { if (active) setRequests(list(value)) }).catch(problem => { if (active) setLocalError(problem instanceof Error ? problem.message : t('Demandes indisponibles.')) })
     return () => { active = false }
-  }, [creator, reservation, t])
+  }, [canManage, reservation, t])
   async function openEditor() {
     if (editing) { setEditing(false); return }
     setEditing(true); setLocalError('')
@@ -204,16 +204,16 @@ export function ReservationRow({ reservation, users, me, busy, perform, onStatus
                 {backLabel && <button className="secondary !py-2 text-sm" disabled={busy} onClick={() => void onStatus(reservation.id, previous!)}><Icon name="arrowLeft" size={16}/> {t(backLabel)}</button>}
       </div>}
       {editable && next === 'gifted' && reservation.wishDeleted && <p className="muted text-xs">{t('L’envie a été supprimée : impossible de la marquer comme offerte.')}</p>}
-      {!creator && current !== 'gifted' && <p className="muted text-xs">{t('Seul l’organisateur peut faire avancer ce cadeau.')}</p>}
+      {!canManage && current !== 'gifted' && <p className="muted text-xs">{t('L’organisateur et les participants de son foyer peuvent faire avancer ce cadeau.')}</p>}
     </div>}
     {localError && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{localError}</p>}
-    {editing && <form className="mt-5 space-y-4 border-t border-line pt-5" onSubmit={event => { event.preventDefault(); if (!participantCandidates.ready) return; const body = { occasionIds, participantIds: eligibleSelections(participantIds, participantCandidates.people), openToContributions: open, ...(reservation.offList ? { gift: giftBody(new FormData(event.currentTarget)) } : {}) }; void perform(() => api(`/reservations/${reservation.id}`, json('PATCH', body)), t('Réservation mise à jour.'), false).then(ok => { if (ok) setEditing(false) }) }}>
+    {editing && editable && <form className="mt-5 space-y-4 border-t border-line pt-5" onSubmit={event => { event.preventDefault(); if (!participantCandidates.ready) return; const body = { occasionIds, participantIds: eligibleSelections(participantIds, participantCandidates.people), openToContributions: open, ...(reservation.offList ? { gift: giftBody(new FormData(event.currentTarget)) } : {}) }; void perform(() => api(`/reservations/${reservation.id}`, json('PATCH', body)), t('Réservation mise à jour.'), false).then(ok => { if (ok) setEditing(false) }) }}>
       {reservation.offList && reservation.wish && <GiftFields gift={reservation.wish}/>}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-brand-600" checked={open} onChange={event => setOpen(event.target.checked)}/>{reservation.offList ? t('Visible et ouvert aux participations') : t('Ouvert aux participations')}</label>
       <fieldset><legend className="label">{t('Occasions (au moins une)')}</legend><OccasionPicker options={options} selected={occasionIds} person={recipient} onToggle={selection => setOccasionIds(values => values.some(value => sameSelection(value, selection)) ? values.filter(value => !sameSelection(value, selection)) : [...values, selection])}/></fieldset>
       <fieldset><legend className="label">{t('Participants')}</legend><ParticipantOptions {...participantCandidates} selected={participantIds} onToggle={id => setParticipantIds(values => values.some(value => String(value) === String(id)) ? values.filter(value => String(value) !== String(id)) : [...values, id])}/></fieldset>
       <div className="flex flex-wrap gap-2"><button className="primary" disabled={busy || !participantCandidates.ready || occasionIds.length === 0}>{t('Enregistrer')}</button><button type="button" className="secondary !text-red-600" disabled={busy} onClick={() => { if (window.confirm(t('Annuler cette réservation ?'))) void perform(() => api(`/reservations/${reservation.id}`, { method: 'DELETE' }), t('Réservation annulée.')) }}>{t('Annuler la réservation')}</button></div>
     </form>}
-    {creator && !!requests.length && <div className="mt-4 border-t border-line pt-4"><h4 className="mb-3 text-sm font-semibold">{t('Demandes de participation')}</h4><div className="space-y-2">{requests.map(request => <div className="flex flex-wrap items-center gap-2 text-sm" key={request.id}><span className="flex-1">{nameOf(request.user || request.requester || request)} · {requestText(request.status || 'pending')}</span>{editable && request.status === 'pending' && <><button className="secondary !px-2 !py-1 text-xs" disabled={busy} onClick={() => { void perform(() => api(`/reservations/${reservation.id}/requests/${request.id}`, json('PATCH', { status: 'accepted' })), t('Demande acceptée.'), false).then(ok => { if (ok) setRequests(values => values.map(value => value.id === request.id ? { ...value, status: 'accepted' } : value)) }) }}>{t('Accepter')}</button><button className="secondary !px-2 !py-1 text-xs" disabled={busy} onClick={() => { void perform(() => api(`/reservations/${reservation.id}/requests/${request.id}`, json('PATCH', { status: 'refused' })), t('Demande refusée.'), false).then(ok => { if (ok) setRequests(values => values.map(value => value.id === request.id ? { ...value, status: 'refused' } : value)) }) }}>{t('Refuser')}</button></>}</div>)}</div></div>}
+    {canManage && !!requests.length && <div className="mt-4 border-t border-line pt-4"><h4 className="mb-3 text-sm font-semibold">{t('Demandes de participation')}</h4><div className="space-y-2">{requests.map(request => <div className="flex flex-wrap items-center gap-2 text-sm" key={request.id}><span className="flex-1">{nameOf(request.user || request.requester || request)} · {requestText(request.status || 'pending')}</span>{editable && request.status === 'pending' && <><button className="secondary !px-2 !py-1 text-xs" disabled={busy} onClick={() => { void perform(() => api(`/reservations/${reservation.id}/requests/${request.id}`, json('PATCH', { status: 'accepted' })), t('Demande acceptée.'), false).then(ok => { if (ok) setRequests(values => values.map(value => value.id === request.id ? { ...value, status: 'accepted' } : value)) }) }}>{t('Accepter')}</button><button className="secondary !px-2 !py-1 text-xs" disabled={busy} onClick={() => { void perform(() => api(`/reservations/${reservation.id}/requests/${request.id}`, json('PATCH', { status: 'refused' })), t('Demande refusée.'), false).then(ok => { if (ok) setRequests(values => values.map(value => value.id === request.id ? { ...value, status: 'refused' } : value)) }) }}>{t('Refuser')}</button></>}</div>)}</div></div>}
   </article>
 }

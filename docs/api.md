@@ -109,6 +109,19 @@ family with the recipient and cannot query their own candidate list. Creation
 and participant updates independently enforce the same eligibility rule; the
 organizer is included automatically.
 
+Reservation responses, including the reservation embedded in a wish, expose a
+viewer-specific `canManage` boolean. Management is allowed for the original
+organizer or a current participant in the organizer's current household. The
+same rule applies to editing occasions, participants and contribution settings,
+editing off-list gift details, progressing, cancelling and listing or answering
+participation requests. Participant updates always retain the original organizer,
+not the person performing the edit. Household membership alone grants no extra
+visibility or management. Removing participation or leaving the organizer's
+household revokes co-management immediately. Existing family-access and recipient
+concealment checks still run first; completed/cancelled gifts remain non-editable.
+Dashboard progress tasks and pending-request reminders include these co-managers,
+without changing organizer attribution or organizer/participant categories.
+
 Occasions are attached as `occasionIds: [{ "id": "uuid", "year": 2026 }]`, so
 one reservation can cover several occurrences. Only non-cancelled reservations
 count as active.
@@ -131,7 +144,8 @@ Deleting a wish with an active reservation atomically clones its gift data
 into a hidden off-list wish and repoints the same reservation. Progress,
 participants, requests and occasions remain; `open_to_contributions` becomes
 `false`. Only the organizer and existing participants can see the private
-gift, including through direct reservation URLs. The organizer may edit it
+gift, including through direct reservation URLs. The organizer and eligible
+household co-managers may edit it
 through the existing off-list lifecycle. A data migration also repairs legacy
 active reservations attached to deleted wishes. Completion shares the snapshot
 with the recipient's current family circle, excluding the recipient.

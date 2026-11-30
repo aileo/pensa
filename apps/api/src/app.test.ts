@@ -40,6 +40,139 @@ afterAll(async () => {
   await pool.end();
 });
 describe('permissions métier sur l’API', () => {
+  it.each([false, true])('lets household participants co-manage a gift without transferring ownership (off-list: %s)', async (offList) => {
+    const alice = (await call('alice', '/auth/me')).data;
+    const bob = (await call('bob', '/auth/me')).data;
+    const charlie = (await call('charlie', '/auth/me')).data;
+    const child = (await pool.query<{ id: string }>("SELECT id FROM users WHERE first_name='Lucie' AND household_id=$1", [alice.householdId])).rows[0];
+    const occasion = (await call('alice', `/occasions?recipientId=${child.id}`)).data.find((o: { nextDate?: string }) => o.nextDate);
+    const occasionIds = [{ id: occasion.id, year: Number(occasion.nextDate.slice(0, 4)) }];
+    const wish = offList ? undefined : await call('alice', `/users/${child.id}/wishes`, 'POST', { title: 'Household co-management', url: 'https://example.com' });
+    const created = await call('alice', offList ? '/reservations/off-list' : '/reservations', 'POST', {
+      ...(offList ? { recipientId: child.id, title: 'Household off-list co-management' } : { wishId: wish!.data.id }),
+      occasionIds, participantIds: [charlie.id], openToContributions: true,
+    });
+    expect(created.status).toBe(201);
+    const id = created.data.id;
+    const path = `/reservations/${id}`;
+    try {
+      // Sharing a household without participating does not grant management.
+      expect((await call('bob', path)).data.canManage).toBe(false);
+      for (const actor of ['bob', 'charlie']) {
+        expect((await call(actor, path, 'PATCH', { status: 'purchased' })).status).toBe(403);
+        expect((await call(actor, path, 'DELETE')).status).toBe(403);
+        expect((await call(actor, `${path}/requests`)).status).toBe(403);
+        expect((await call(actor, `${path}/requests/not-a-uuid`, 'PATCH', { status: 'accepted' })).status).toBe(403);
+      }
+      expect((await call('alice', path, 'PATCH', { participantIds: [bob.id, charlie.id] })).status).toBe(200);
+      expect((await call('bob', path)).data.canManage).toBe(true);
+      expect((await call('bob', '/reservations')).data.find((r: { id: string }) => r.id === id).canManage).toBe(true);
+      expect((await call('bob', '/dashboard')).data.todos.some((todo: { type: string; reservation?: { id: string } }) =>
+        todo.type === 'reservation_to_buy' && todo.reservation?.id === id)).toBe(true);
+      if (wish) expect((await call('bob', `/wishes/${wish.data.id}`)).data.reservation.canManage).toBe(true);
+      else expect((await call('bob', `/users/${child.id}/off-list`)).data.find((r: { id: string }) => r.id === id).canManage).toBe(true);
+
+      const request = await call('david', `${path}/requests`, 'POST', {});
+      expect(request.status).toBe(201);
+      expect((await call('bob', '/dashboard')).data.todos.some((todo: { type: string; reservation?: { id: string } }) =>
+        todo.type === 'pending_requests' && todo.reservation?.id === id)).toBe(true);
+      expect((await call('bob', `${path}/requests`)).data).toEqual(expect.arrayContaining([expect.objectContaining({ id: request.data.id })]));
+      expect((await call('bob', `${path}/requests/${request.data.id}`, 'PATCH', { status: 'refused' })).status).toBe(200);
+      expect((await call('david', `${path}/requests`, 'POST', {})).status).toBe(201);
+      expect((await call('bob', `${path}/requests/${request.data.id}`, 'PATCH', { status: 'accepted' })).status).toBe(200);
+
+      const updatedOccasions = [{ ...occasionIds[0], year: occasionIds[0].year + 1 }];
+      const edited = await call('bob', path, 'PATCH', {
+        occasionIds: updatedOccasions, participantIds: [bob.id, charlie.id], openToContributions: false,
+        ...(offList ? { gift: { title: 'Edited by the other parent', description: 'Still a surprise', price: 42, url: 'https://example.com/gift', image: null } } : {}),
+      });
+      expect(edited.status).toBe(200);
+      expect(edited.data.creator.id).toBe(alice.id);
+      expect(edited.data.participants.map((p: { id: string }) => p.id).sort()).toEqual([alice.id, bob.id, charlie.id].sort());
+      const details = (await call('bob', path)).data;
+      expect(details.openToContributions).toBe(false);
+      expect(details.occasions).toEqual(expect.arrayContaining([expect.objectContaining(updatedOccasions[0])]));
+      if (offList) expect(details.wish).toMatchObject({ title: 'Edited by the other parent', description: 'Still a surprise', price: '42.00', url: 'https://example.com/gift' });
+
+      // Household membership is checked live, not taken from reservation creation or the session.
+      try {
+        await pool.query('UPDATE users SET household_id=$1 WHERE id=$2', [charlie.householdId, bob.id]);
+        expect((await call('bob', path)).data.canManage).toBe(false);
+        expect((await call('bob', path, 'PATCH', { status: 'purchased' })).status).toBe(403);
+        expect((await call('bob', path, 'DELETE')).status).toBe(403);
+        expect((await call('bob', `${path}/requests`)).status).toBe(403);
+      } finally {
+        await pool.query('UPDATE users SET household_id=$1 WHERE id=$2', [bob.householdId, bob.id]);
+      }
+      // Co-managers may leave participation, but that immediately revokes management.
+      expect((await call('bob', path, 'PATCH', { participantIds: [charlie.id] })).status).toBe(200);
+      expect((await call('bob', path)).status).toBe(offList ? 404 : 200);
+      expect((await call('bob', path, 'PATCH', { status: 'purchased' })).status).toBe(offList ? 404 : 403);
+      expect((await call('bob', path, 'DELETE')).status).toBe(offList ? 404 : 403);
+      expect((await call('bob', `${path}/requests`)).status).toBe(offList ? 404 : 403);
+      expect((await call('alice', path, 'PATCH', { participantIds: [bob.id, charlie.id] })).status).toBe(200);
+
+      for (const status of ['purchased', 'reserved', 'purchased', 'wrapped', 'gifted']) {
+        expect((await call('bob', path, 'PATCH', { status })).status).toBe(200);
+      }
+      expect((await call('bob', path, 'PATCH', { status: 'reserved' })).status).toBe(409);
+      expect((await call('bob', path, 'DELETE')).status).toBe(409);
+      expect((await call('bob', `${path}/requests/${request.data.id}`, 'PATCH', { status: 'refused' })).status).toBe(409);
+      const history = (await pool.query<{ snapshot: { creatorId: string; participants: { id: string }[] } }>('SELECT snapshot FROM history WHERE reservation_id=$1', [id])).rows[0].snapshot;
+      expect(history.creatorId).toBe(alice.id);
+      expect(history.participants.map(p => p.id)).toContain(alice.id);
+    } finally {
+      for (const table of ['history', 'requests', 'participants', 'reservation_occasions']) {
+        await pool.query(`DELETE FROM ${table} WHERE reservation_id=$1`, [id]);
+      }
+      await pool.query('DELETE FROM reservations WHERE id=$1', [id]);
+      await pool.query('DELETE FROM wishes WHERE id=$1', [created.data.wishId]);
+    }
+  });
+
+  it.each([false, true])('lets a household participant cancel but never reveals a gift to its recipient (off-list: %s)', async (offList) => {
+    const alice = (await call('alice', '/auth/me')).data;
+    const bob = (await call('bob', '/auth/me')).data;
+    const charlie = (await call('charlie', '/auth/me')).data;
+    const occasion = (await call('alice', `/occasions?recipientId=${charlie.id}`)).data.find((o: { nextDate?: string }) => o.nextDate);
+    const occasionIds = [{ id: occasion.id, year: Number(occasion.nextDate.slice(0, 4)) }];
+    const wish = offList ? undefined : await call('charlie', '/wishes', 'POST', { title: 'Household cancellation', url: 'https://example.com' });
+    const created = await call('alice', offList ? '/reservations/off-list' : '/reservations', 'POST', {
+      ...(offList ? { recipientId: charlie.id, title: 'Household private cancellation' } : { wishId: wish!.data.id }),
+      occasionIds, participantIds: [bob.id],
+    });
+    expect(created.status).toBe(201);
+    const id = created.data.id;
+    const path = `/reservations/${id}`;
+    try {
+      expect((await call('bob', path)).data.canManage).toBe(true);
+      // Even if a recipient is also a household participant, privacy takes precedence.
+      await pool.query('UPDATE users SET household_id=$1 WHERE id=$2', [alice.householdId, charlie.id]);
+      await pool.query('INSERT INTO participants VALUES($1,$2)', [id, charlie.id]);
+      await pool.query('INSERT INTO requests(reservation_id,user_id) VALUES($1,$2)', [id, bob.id]);
+      expect((await call('charlie', path)).status).toBe(404);
+      expect((await call('charlie', path, 'PATCH', { status: 'purchased' })).status).toBe(404);
+      expect((await call('charlie', path, 'DELETE')).status).toBe(404);
+      expect((await call('charlie', `${path}/requests`)).status).toBe(404);
+      expect((await call('charlie', `${path}/requests/not-a-uuid`, 'PATCH', { status: 'accepted' })).status).toBe(404);
+      expect((await call('charlie', '/reservations')).data.some((r: { id: string }) => r.id === id)).toBe(false);
+      const dashboard = (await call('charlie', '/dashboard')).data;
+      expect([...dashboard.reservations, ...dashboard.participating].some((r: { id: string }) => r.id === id)).toBe(false);
+      expect(dashboard.todos.some((todo: { reservation?: { id: string } }) => todo.reservation?.id === id)).toBe(false);
+      expect((await call('bob', path, 'DELETE')).status).toBe(200);
+      expect((await call('bob', path, 'PATCH', { status: 'purchased' })).status).toBe(409);
+      expect((await call('bob', path, 'DELETE')).status).toBe(409);
+      if (offList) expect((await call('bob', `/users/${charlie.id}/off-list`)).data.some((r: { id: string }) => r.id === id)).toBe(false);
+    } finally {
+      await pool.query('UPDATE users SET household_id=$1 WHERE id=$2', [charlie.householdId, charlie.id]);
+      for (const table of ['requests', 'participants', 'reservation_occasions']) {
+        await pool.query(`DELETE FROM ${table} WHERE reservation_id=$1`, [id]);
+      }
+      await pool.query('DELETE FROM reservations WHERE id=$1', [id]);
+      await pool.query('DELETE FROM wishes WHERE id=$1', [created.data.wishId]);
+    }
+  });
+
   it('uses the recipient family circle for candidates and participant validation without revealing gifts', async () => {
     const alice = (await call('alice', '/auth/me')).data;
     const charlie = (await call('charlie', '/auth/me')).data;

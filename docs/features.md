@@ -127,6 +127,14 @@ without one, cannot be selected.
 Two people cannot reserve the same wish by accident: a partial unique index and
 a row lock on the wish make the race impossible, not merely unlikely.
 
+Participants in the organizer's household can co-manage the reservation: edit
+occasions, participants and contribution settings, prepare and give the gift,
+cancel it, and answer participation requests. The same applies to private
+off-list gifts and their details. The original organizer remains attributed and
+included as a participant. Household membership alone grants no access, and
+co-management ends when participation or shared household membership ends.
+The recipient remains excluded, even within that household.
+
 ## Off-list gifts
 
 Start from the action above a person's wish list, beside a household or family
@@ -144,7 +152,7 @@ the recipient's current family history, still excluding the recipient.
 ## Contributions
 
 On a reservation open to contributions, others can request to participate; the
-organiser accepts or declines. Accepted participants see the gift and appear in
+organiser or an eligible household co-manager accepts or declines. Accepted participants see the gift and appear in
 its history.
 
 ## History and search

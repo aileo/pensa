@@ -187,6 +187,18 @@ last step is ticked the gift moves into the history.
 
 ![Reservations and their progress](images/en/reservations.png)
 
+**Preparing a gift together at home.** Invite the other parent or household
+member as a participant. Participants in the organizer's household can manage
+the gift too: change occasions and participants, open or close contributions,
+edit an off-list gift, move it through every step, cancel it, and accept or
+decline participation requests. Their dashboard also shows what needs doing.
+The original organizer stays credited and included among the participants.
+These rights end if someone stops participating or leaves the organizer's
+household. Living together alone grants no access, and the recipient still
+never sees their own gift.
+
+![A household participant managing a shared gift](images/en/household-co-management.png)
+
 ## Gifts nobody asked for
 
 Not every gift comes from a list. An **off-list gift** is a reservation created
@@ -215,12 +227,14 @@ shared in the recipient's current family history, still excluding the recipient.
 
 If a wish is deleted while reserved, the same commitment becomes a **private
 off-list gift**. Details, participants, occasions and progress remain; open
-contributions are turned off. Its organizer can edit it and continue preparing it.
+contributions are turned off. Its organizer and participating members of the
+organizer's household can edit it and continue preparing it.
 
 ## Several people on one gift
 
 On a reservation that is open to contributions, others can **ask to
-participate**. Whoever organizes the gift accepts or declines. Accepted
+participate**. The organizer or a participating member of their household
+accepts or declines. Accepted
 participants then see the gift, and appear in its history alongside the
 organizer.
 

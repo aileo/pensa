@@ -4,14 +4,14 @@ import { isLikelyDuplicate } from '../duplicates.js';
 
 type WishServiceDeps = Pick<
   RouteDeps,
-  'pool' | 'query' | 'first' | 'fail' | 'visible' | 'curates' | 'publicPerson' | 'preview' | 'previewErrors'
+  'pool' | 'query' | 'first' | 'fail' | 'visible' | 'curates' | 'publicPerson' | 'preview' | 'previewErrors' | 'canManageReservation'
 >;
 type WishFilters = z.infer<RouteDeps['wishFilters']>;
 type WishInput = z.infer<RouteDeps['wishInput']>;
 type WishUpdate = z.infer<RouteDeps['wishUpdate']>;
 
 export const createWishService = (deps: WishServiceDeps) => {
-  const { pool, query, first, fail, visible, curates, publicPerson, preview, previewErrors } = deps;
+  const { pool, query, first, fail, visible, curates, publicPerson, preview, previewErrors, canManageReservation } = deps;
 
   const wishAccess = async (id: string, viewer: string) => {
     const wish = await first<Wish>('SELECT * FROM wishes WHERE id=$1', [id]);
@@ -54,6 +54,7 @@ export const createWishService = (deps: WishServiceDeps) => {
           creator: publicPerson(creator),
           participants: people.map(publicPerson),
           openToContributions: r.open_to_contributions,
+          canManage: await canManageReservation(r.id, viewer),
         };
       }
     }
