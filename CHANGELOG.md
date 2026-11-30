@@ -6,6 +6,8 @@ minor bump may change behaviour.
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-11-30
+
 ### Added
 
 - Persistent bilingual notification inbox and opt-in browser push for batched

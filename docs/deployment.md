@@ -84,13 +84,11 @@ successful iteration. Multiple workers are safe: PostgreSQL transactions and
 row locks prevent duplicate inbox creation and concurrent device delivery.
 No Redis, hosted queue or paid notification account is required.
 
-Use API and web images that include this feature. Older published images do
-not contain the worker entry point: the stable overlay therefore leaves the
-worker disabled while pinned to the pre-notification release. To preview
-notifications, use the production stack without that overlay and point
-`API_IMAGE`/`WEB_IMAGE` at images built from this checkout. When publishing the
-first notification release, align the worker's pin with the API and remove its
-`notifications-unreleased` profile. Do not enable that profile with old images.
+The stable deployment starts the worker automatically, using the same API image
+version as the server. When upgrading from a release before 0.11.0, refresh both
+`compose.prod.yaml` and `compose.stable.yaml` so the worker command, shared
+configuration and healthcheck are included. Keep your existing `.env` and database
+volume; no extra profile or key-generation command is needed.
 
 No VAPID setup is required. After migrations, the API generates a signing key
 pair on first startup and stores it in PostgreSQL. The API and worker reuse the
@@ -261,9 +259,11 @@ has a separate heartbeat check declared in Compose.
 ## Upgrading
 
 Upgrading is deliberate: `compose.stable.yaml` names an exact version, so
-download it again before pulling and you can read what you are about to run.
+refresh both Compose files before pulling and read what you are about to run.
+Keep your existing `.env`.
 
 ```sh
+curl -O https://raw.githubusercontent.com/aileo/pensa/main/compose.prod.yaml
 curl -O https://raw.githubusercontent.com/aileo/pensa/main/compose.stable.yaml
 docker compose -f compose.prod.yaml -f compose.stable.yaml pull
 docker compose -f compose.prod.yaml -f compose.stable.yaml up -d
@@ -277,15 +277,15 @@ backup first — see below.
 
 | Tag | Moves when | Good for |
 | --- | --- | --- |
-| `0.6.0` | never | production. This is what `compose.stable.yaml` names |
-| `0.6` | on patch releases | production, accepting fixes without re-reading the file |
+| `0.11.0` | never | production. This is what `compose.stable.yaml` names |
+| `0.11` | on patch releases | production, accepting fixes without re-reading the file |
 | `latest` | anything lands on `main` | trying out what is coming, knowing it is unreleased |
 
 `compose.prod.yaml` alone uses `latest`, which tracks the `main` branch and
 therefore carries code that has not been released. `compose.stable.yaml` pins
 the API, worker and web images to the latest release; it is always used
-*alongside* the main file, never on its own. Until that release includes
-notifications, the overlay keeps the worker behind an inactive profile:
+*alongside* the main file, never on its own. The worker starts with the rest of
+the stack:
 
 ```sh
 docker compose -f compose.prod.yaml -f compose.stable.yaml up -d
@@ -299,8 +299,8 @@ image pins in this file instead, so upgrading always starts with a diff.
 To pin a version yourself instead, set the image variables in your `.env`:
 
 ```sh
-API_IMAGE=ghcr.io/aileo/pensa-api:0.6.0
-WEB_IMAGE=ghcr.io/aileo/pensa-web:0.6.0
+API_IMAGE=ghcr.io/aileo/pensa-api:0.11.0
+WEB_IMAGE=ghcr.io/aileo/pensa-web:0.11.0
 ```
 
 Read the [changelog](../CHANGELOG.md) before moving between minor versions —

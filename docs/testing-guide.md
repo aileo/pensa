@@ -635,8 +635,9 @@ docker compose -f compose.prod.yaml -f compose.stable.yaml config | grep image
 
 - [ ] The API, worker and web image pins name the latest release — the same number as the
       newest heading in the changelog, never a moving tag. Ports, variables and volumes
-      still come from `compose.prod.yaml`. Until the pinned release includes notifications,
-      the overlay also keeps the worker behind the inactive `notifications-unreleased` profile.
+      still come from `compose.prod.yaml`.
+- [ ] `docker compose -f compose.prod.yaml -f compose.stable.yaml config --services` includes
+      `worker` without enabling any profile, and its image matches the API image.
 - [ ] `docker compose -f compose.prod.yaml -f compose.stable.yaml pull` succeeds, which means
       the release workflow published that exact version for your architecture.
 - [ ] After a release, all image pins name the new version. This file is updated by hand at

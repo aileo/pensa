@@ -1,6 +1,6 @@
 # Overlay pinning both images to the latest published release, instead of `latest`, which
 # follows the main branch and therefore carries unreleased code. It pins the API, worker
-# and web images and disables the worker until the pinned release includes notifications.
+# and web images to the same release.
 # It is not a stack on its own, and is always used alongside compose.prod.yaml:
 #
 #   docker compose -f compose.prod.yaml -f compose.stable.yaml up -d
@@ -10,11 +10,8 @@
 # the diff, then pull. Every release updates these image pins together.
 services:
   api:
-    image: ghcr.io/aileo/pensa-api:0.10.0
+    image: ghcr.io/aileo/pensa-api:0.11.0
   worker:
-    image: ghcr.io/aileo/pensa-api:0.10.0
-    # This pinned release predates notifications. Remove this profile when
-    # publishing the first release that includes the worker entry point.
-    profiles: [notifications-unreleased]
+    image: ghcr.io/aileo/pensa-api:0.11.0
   web:
-    image: ghcr.io/aileo/pensa-web:0.10.0
+    image: ghcr.io/aileo/pensa-web:0.11.0
