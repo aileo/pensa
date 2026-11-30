@@ -33,6 +33,7 @@ export type OccasionSelection = { id: Id; year: number }
 export type ParticipationRequest = { id: Id; userId?: Id; firstName?: string; lastName?: string; user?: Person; requester?: Person; status?: string }
 export type Reservation = {
   id: Id
+  canManage?: boolean
   wishId?: Id
   wish?: Wish
   occasionIds?: OccasionSelection[]

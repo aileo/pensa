@@ -349,7 +349,7 @@ const english = {
   'Marquer comme acheté': 'Mark as bought', 'Marquer comme emballé': 'Mark as wrapped', 'Marquer comme offert': 'Mark as given',
   'Revenir à Réservé': 'Back to Reserved', 'Revenir à Acheté': 'Back to Bought', 'Avancement du cadeau': 'Gift progress',
   'L’envie a été supprimée : impossible de la marquer comme offerte.': 'The wish was deleted: it cannot be marked as given.',
-  'Seul l’organisateur peut faire avancer ce cadeau.': 'Only the organiser can move this gift forward.',
+  'L’organisateur et les participants de son foyer peuvent faire avancer ce cadeau.': 'The organiser and participants in their household can move this gift forward.',
   '{count} demande de participation à traiter pour « {title} »': '{count} contribution request to answer for “{title}”',
   '{count} demandes de participation à traiter pour « {title} »': '{count} contribution requests to answer for “{title}”',
   'Répondre': 'Reply', 'BIEN DÉMARRER': 'GETTING STARTED', '{done} étapes sur {total}': '{done} of {total} steps',

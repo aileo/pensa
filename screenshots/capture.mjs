@@ -182,6 +182,36 @@ for (const locale of ['fr', 'en']) {
     await alice.goto(`${BASE_URL}/users/${await findPerson(alice, 'Lucie')}/wishes`);
     await shot(alice, locale, 'managed-list');
   });
+
+  await step(alice, locale, 'household-co-management', async () => {
+    const recipientId = await findPerson(alice, 'Lucie');
+    const participantId = await findPerson(alice, 'Bob');
+    const title = locale === 'fr' ? 'Un cadeau préparé à deux' : 'A gift prepared together';
+    const reservation = await alice.evaluate(async ({ recipientId, participantId, title }) => {
+      const occasions = await (await fetch(`/api/occasions?recipientId=${recipientId}`)).json();
+      const occasion = occasions.find((item) => item.nextDate);
+      if (!occasion) throw new Error('No dated occasion for co-management screenshot');
+      const response = await fetch('/api/reservations/off-list', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ recipientId, title, participantIds: [participantId],
+          occasionIds: [{ id: occasion.id, year: Number(occasion.nextDate.slice(0, 4)) }] }),
+      });
+      if (!response.ok) throw new Error(`Co-management fixture failed: ${response.status}`);
+      return response.json();
+    }, { recipientId, participantId, title });
+    const context = await open(locale);
+    try {
+      const page = await signIn(context, locale, 'bob');
+      await page.goto(`${BASE_URL}/reservations`);
+      const card = page.locator(`#reservation-${reservation.id}`);
+      await card.getByRole('button', { name: locale === 'fr' ? 'Gérer' : 'Manage', exact: true }).waitFor();
+      await shot(page, locale, 'household-co-management', card);
+    } finally {
+      await context.close();
+      const status = await alice.evaluate(async (id) => (await fetch(`/api/reservations/${id}`, { method: 'DELETE' })).status, reservation.id);
+      if (status !== 200) throw new Error(`Co-management fixture cleanup failed: ${status}`);
+    }
+  });
   await aliceContext.close();
 }
 

@@ -15,6 +15,8 @@ type ReservationServiceDeps = Pick<
   | 'setParticipants'
   | 'reservationDetails'
   | 'getReservation'
+  | 'canManageReservation'
+  | 'reservationManagement'
   | 'withRequestStatus'
   | 'offListVisibility'
   | 'visible'
@@ -53,6 +55,8 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
     setParticipants,
     reservationDetails,
     getReservation,
+    canManageReservation,
+    reservationManagement,
     withRequestStatus,
     offListVisibility,
     visible,
@@ -233,7 +237,7 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
         ).rowCount
       )
         fail(404, 'Réservation introuvable');
-      if (r.creator_id !== actor.id) fail(403, 'Créateur requis');
+      if (!(await canManageReservation(r.id, actor.id, client))) fail(403, 'Gestion de la réservation requise');
       if (r.cancelled_at || r.status === 'gifted') fail(409, 'Réservation terminée');
       if (r.deleted_at && d.status === 'gifted') fail(409, 'Souhait supprimé');
       if (d.status && d.status !== r.status) {
@@ -245,7 +249,7 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
         if (!moves[r.status]?.includes(d.status)) fail(409, 'Transition de statut interdite');
       }
       if (d.occasionIds) await setOccasions(client, id, r.owner_id, actor.household_id, d.occasionIds);
-      if (d.participantIds) await setParticipants(client, id, r.owner_id, actor.id, d.participantIds);
+      if (d.participantIds) await setParticipants(client, id, r.owner_id, r.creator_id, d.participantIds);
       if (d.gift) {
         if (!r.off_list) fail(409, 'Seul un cadeau hors liste peut être modifié');
         await client.query('UPDATE wishes SET title=$1,description=$2,price=$3,url=$4,image=$5 WHERE id=$6', [
@@ -309,9 +313,10 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
 
   const cancel = async (actorId: string, id: string) => {
     const r = await getReservation(id, actorId);
-    if (r.creator_id !== actorId) fail(403, 'Créateur requis');
+    if (!(await canManageReservation(r.id, actorId))) fail(403, 'Gestion de la réservation requise');
     const row = await first(
-      "UPDATE reservations SET cancelled_at=now() WHERE id=$1 AND creator_id=$2 AND cancelled_at IS NULL AND status!='gifted' RETURNING id",
+      `UPDATE reservations r SET cancelled_at=now() WHERE r.id=$1 AND ${reservationManagement('$2')}
+      AND cancelled_at IS NULL AND status!='gifted' RETURNING id`,
       [r.id, actorId],
     );
     if (!row) fail(409, 'Réservation terminée');
@@ -363,7 +368,7 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
 
   const requestReservation = async (actorId: string, id: string) => {
     const r = await getReservation(id, actorId);
-    if (r.creator_id !== actorId) fail(403, 'Créateur requis');
+    if (!(await canManageReservation(r.id, actorId))) fail(403, 'Gestion de la réservation requise');
     return r;
   };
 
@@ -382,13 +387,13 @@ export const createReservationService = (deps: ReservationServiceDeps) => {
     requestId: z.ZodSafeParseResult<string>,
     status: 'accepted' | 'refused',
   ) => {
-    if (r.creator_id !== actorId) fail(403, 'Créateur requis');
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       const current = (
         await client.query<Reservation>('SELECT * FROM reservations WHERE id=$1 FOR UPDATE', [r.id])
       ).rows[0];
+      if (!(await canManageReservation(r.id, actorId, client))) fail(403, 'Gestion de la réservation requise');
       if (current.cancelled_at || current.status === 'gifted') fail(409, 'Réservation terminée');
       // Keep ID validation errors behind authorization and the locked reservation-state check.
       if (!requestId.success) throw requestId.error;

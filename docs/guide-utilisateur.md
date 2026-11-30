@@ -199,6 +199,19 @@ dans l'historique.
 
 ![Les réservations et leur avancement](images/fr/reservations.png)
 
+**Préparer un cadeau à deux dans le foyer.** Invitez l'autre parent ou membre
+du foyer comme participant. Les participants du foyer de l'organisateur peuvent
+aussi gérer le cadeau : changer les occasions et les participants, ouvrir ou
+fermer les participations, modifier un cadeau hors liste, faire avancer toutes
+les étapes, annuler et accepter ou refuser les demandes de participation. Leur
+tableau de bord indique aussi ce qu'il reste à faire. L'organisateur d'origine
+reste identifié et inclus parmi les participants. Ces droits cessent lorsqu'une
+personne ne participe plus ou quitte le foyer de l'organisateur. Habiter ensemble
+ne donne aucun accès à lui seul, et le bénéficiaire ne voit toujours jamais son
+propre cadeau.
+
+![Un participant du foyer gère un cadeau partagé](images/fr/household-co-management.png)
+
 ## Les cadeaux que personne n'a demandés
 
 Tous les cadeaux ne sortent pas d'une liste. Un **cadeau hors liste** est une
@@ -230,13 +243,14 @@ partagé dans l'historique de la famille actuelle du bénéficiaire, toujours sa
 
 Si une envie réservée est supprimée, l'engagement devient un **cadeau hors
 liste privé**. Les détails, participants, occasions et l'avancement sont
-conservés ; les demandes de participation sont fermées. L'organisateur peut
-modifier le cadeau et poursuivre sa préparation.
+conservés ; les demandes de participation sont fermées. L'organisateur et les
+participants de son foyer peuvent modifier le cadeau et poursuivre sa préparation.
 
 ## À plusieurs sur un même cadeau
 
 Sur une réservation ouverte aux participations, les autres peuvent **demander à
-participer**. La personne qui organise le cadeau accepte ou refuse. Les
+participer**. La personne qui organise le cadeau ou un participant de son foyer
+accepte ou refuse. Les
 participants acceptés voient alors le cadeau et apparaissent dans son historique
 aux côtés de l'organisateur.
 

@@ -66,7 +66,7 @@ const english: Record<string, string> = {
   'Souhait indisponible': 'Wish unavailable',
   'Impossible de réserver son propre souhait': 'Cannot reserve your own wish',
   'Souhait déjà réservé': 'Wish already reserved',
-  'Créateur requis': 'Reservation creator access required',
+  'Gestion de la réservation requise': 'Reservation management access required',
   'Réservation terminée': 'Reservation completed',
   'Souhait supprimé': 'Wish deleted',
   'Transition de statut interdite': 'Status transition not allowed',
@@ -421,6 +421,12 @@ const wishUpdate = z.strictObject({
 });
 
 export type Reservation = { id: string; wish_id: string; creator_id: string; status: string; open_to_contributions: boolean; cancelled_at: Date | null; created_at: Date; owner_id: string; deleted_at: Date | null; gifted_at: Date | null; off_list?: boolean };
+const reservationManagement = (viewer: '$1' | '$2') => `(r.creator_id=${viewer} OR EXISTS(
+  SELECT 1 FROM participants p JOIN users participant ON participant.id=p.user_id
+  JOIN users organizer ON organizer.id=r.creator_id AND organizer.household_id=participant.household_id
+  WHERE p.reservation_id=r.id AND p.user_id=${viewer}))`;
+const canManageReservation = async (id: string, viewer: string, client: Pick<import('pg').PoolClient, 'query'> = pool) =>
+  !!(await client.query(`SELECT 1 FROM reservations r WHERE r.id=$1 AND ${reservationManagement('$2')}`, [id, viewer])).rowCount;
 const getReservation = async (id: string, viewer: string) => {
   const row = await first<Reservation>(`SELECT r.*,w.owner_id,w.deleted_at,w.gifted_at,w.off_list FROM reservations r JOIN wishes w ON w.id=r.wish_id WHERE r.id=$1`, [id]);
   if (!row || row.owner_id === viewer || !await visible(viewer, row.owner_id)) fail(404, 'Réservation introuvable');
@@ -443,6 +449,7 @@ const reservationDetails = async (r: Reservation, viewer: string) => {
     wish: wish && { id: wish.id, title: wish.title, image: wish.image, price: wish.price,
       ...(wish.off_list ? { description: wish.description, url: wish.url } : {}) },
     recipient: publicPerson(recipient), creator: publicPerson(creator), participants: participantsRows.map(publicPerson),
+    canManage: await canManageReservation(r.id, viewer),
     openToContributions: r.open_to_contributions, status: r.creator_id === viewer || participantsRows.some(p => p.id === viewer) ? r.status : undefined,
     occasions, wishDeleted: !!r.deleted_at, cancelled: !!r.cancelled_at };
 };
@@ -482,7 +489,7 @@ const withRequestStatus = async (r: Reservation, viewer: string) => ({
   requestStatus: (await first<{status:string}>('SELECT status FROM requests WHERE reservation_id=$1 AND user_id=$2', [r.id, viewer]))?.status ?? null,
 });
 
-const routeDeps = { pool, query, person, fail, uuid, first, visible, ownFamily, birthday, isManaged, publicPerson, requireHouseholdAdmin, requireOwnHouseholdAdmin, managedMember, curates, householdMembers, token, digest, hash, HttpError, nameDay, createDefaultOccasions, occasionData, upcoming, occasionMonthDay, wishFilters, preview, previewLimit, previewErrors, wishInput, wishUpdate, tags, httpUrl, getReservation, reservationDetails, occasionInput, setOccasions, setParticipants, giftFields, offListVisibility, withRequestStatus };
+const routeDeps = { pool, query, person, fail, uuid, first, visible, ownFamily, birthday, isManaged, publicPerson, requireHouseholdAdmin, requireOwnHouseholdAdmin, managedMember, curates, householdMembers, token, digest, hash, HttpError, nameDay, createDefaultOccasions, occasionData, upcoming, occasionMonthDay, wishFilters, preview, previewLimit, previewErrors, wishInput, wishUpdate, tags, httpUrl, getReservation, reservationDetails, canManageReservation, reservationManagement, occasionInput, setOccasions, setParticipants, giftFields, offListVisibility, withRequestStatus };
 export type RouteDeps = typeof routeDeps;
 const wishes = createWishService(routeDeps);
 registerFamilyRoutes(api, routeDeps);
@@ -587,7 +594,7 @@ api.get('/dashboard', async (req, res) => {
   };
   for (const r of reservations) {
     const step = steps[r.status ?? ''];
-    if (!step || r.creator.id !== actor.id) continue;
+    if (!step || !r.canManage) continue;
     const names = new Set(r.occasions.map(o => (o as { name: string }).name));
     const next = allOccasions.find(o => o.person.id === r.recipient.id && names.has(o.name) && o.nextDate);
     todos.push({ type: step.type, date: next?.nextDate ?? null, urgent: !!next?.nextDate && daysUntil(next.nextDate) <= step.limit,
@@ -604,7 +611,8 @@ api.get('/dashboard', async (req, res) => {
   }
   const pending = await query<{id:string;title:string;count:string}>(`SELECT r.id,w.title,count(*) AS count FROM requests q
     JOIN reservations r ON r.id=q.reservation_id JOIN wishes w ON w.id=r.wish_id
-    WHERE r.creator_id=$1 AND q.status='pending' AND r.cancelled_at IS NULL AND r.status<>'gifted'
+    WHERE ${reservationManagement('$1')} AND ${linkedReservationScope}
+    AND q.status='pending' AND r.status<>'gifted'
     GROUP BY r.id,w.title ORDER BY w.title`, [actor.id]);
   for (const p of pending)
     todos.push({ type: 'pending_requests', count: Number(p.count), reservation: { id: p.id, wishTitle: p.title } });

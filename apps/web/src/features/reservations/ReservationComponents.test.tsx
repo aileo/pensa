@@ -32,7 +32,7 @@ beforeEach(() => {
     return {} as never
   })
 })
-afterEach(async () => { await act(async () => root.unmount()); host.remove() })
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks() })
 const render = (element: React.ReactNode) => act(async () => root.render(<LocaleContext.Provider value={{ locale: 'en', setLocale: () => {} }}>{element}</LocaleContext.Provider>))
 const people = [me, recipient, otherRecipient, eligible, senderOnly]
 const labels = () => [...host.querySelectorAll('fieldset label')].map(label => label.textContent)
@@ -86,11 +86,84 @@ it('does not save when candidate loading fails', async () => {
 })
 
 it('uses recipient-family candidates when editing a reservation', async () => {
-  const reservation = { id: 'reservation', wishId: 'wish', creator: me, recipient, status: 'reserved', occasions: [{ ...occasion, year: 2027 }], participants: [me, remote] }
+  const reservation = { id: 'reservation', wishId: 'wish', creator: me, canManage: true, recipient, status: 'reserved', occasions: [{ ...occasion, year: 2027 }], participants: [me, remote] }
   await render(<ReservationRow reservation={reservation} users={people} me={me} busy={false} perform={perform} onStatus={async () => true}/>)
   const button = [...host.querySelectorAll('button')].find(item => item.textContent?.includes('Manage'))!
   await act(async () => button.click())
   expect(labels()).toContain('Recipient family only')
   expect(labels()).not.toContain('Sender family only')
   expect([...host.querySelectorAll('label')].find(item => item.textContent === 'Recipient family only')?.querySelector('input')?.checked).toBe(true)
+})
+
+it('lets a co-manager edit from a wish without dropping their own participation', async () => {
+  const reservation = { id: 'reservation', wishId: 'wish', creator: eligible, canManage: true, participants: [eligible, me], occasions: [{ ...occasion, year: 2027 }] }
+  await render(<ReservationForm wish={{ id: 'wish', title: 'Gift', ownerId: recipient.id, reservation }} reservations={[]} occasions={[occasion]} people={people} me={me} busy={false} perform={perform}/>)
+  expect(host.querySelector('form')).not.toBeNull()
+  expect(labels()).toContain('Organizer')
+  expect(labels()).not.toContain('Eligible')
+  await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  expect(vi.mocked(api).mock.calls.at(-1)?.[0]).toBe('/reservations/reservation')
+  expect(vi.mocked(api).mock.calls.at(-1)?.[1]?.body).toContain('"participantIds":["me"]')
+})
+
+it('lets a co-manager progress, edit, cancel and respond to requests', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  vi.mocked(api).mockImplementation(async path => {
+    if (path === '/users/recipient/participant-candidates') return [me, eligible, remote] as never
+    if (path.startsWith('/occasions')) return [occasion] as never
+    if (path.endsWith('/requests')) return [{ id: 'request', status: 'pending', firstName: 'Requester' }] as never
+    return {} as never
+  })
+  const reservation = { id: 'reservation', wishId: 'wish', creator: eligible, canManage: true, recipient, offList: true, wish: { id: 'wish', title: 'Surprise' }, status: 'purchased', occasions: [{ ...occasion, year: 2027 }], participants: [eligible, me] }
+  const onStatus = vi.fn(async () => true)
+  await render(<ReservationRow reservation={reservation} users={people} me={me} busy={false} perform={perform} onStatus={onStatus}/>)
+  const click = async (label: string) => {
+    const button = [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === label)
+    expect(button).toBeDefined()
+    await act(async () => button!.click())
+  }
+  await click('Mark as wrapped')
+  expect(onStatus).toHaveBeenLastCalledWith('reservation', 'wrapped', 'Surprise')
+  await click('Accept')
+  expect(vi.mocked(api).mock.calls.at(-1)?.[0]).toBe('/reservations/reservation/requests/request')
+  expect(vi.mocked(api).mock.calls.at(-1)?.[1]?.body).toContain('"status":"accepted"')
+  await click('Manage')
+  expect(host.querySelector<HTMLInputElement>('input[name="title"]')?.value).toBe('Surprise')
+  expect([...host.querySelectorAll('label')].find(item => item.textContent === 'Organizer')?.querySelector('input')?.checked).toBe(true)
+  await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  expect(vi.mocked(api).mock.calls.at(-1)?.[1]?.body).toContain('"participantIds":["me"]')
+  await click('Manage')
+  await click('Cancel reservation')
+  expect(vi.mocked(api).mock.calls.at(-1)).toEqual(['/reservations/reservation', { method: 'DELETE' }])
+})
+
+it('hides an open editor when co-management is revoked', async () => {
+  const reservation = { id: 'reservation', creator: eligible, canManage: true, recipient, status: 'reserved', occasions: [{ ...occasion, year: 2027 }], participants: [eligible, me] }
+  await render(<ReservationRow reservation={reservation} users={people} me={me} busy={false} perform={perform} onStatus={async () => true}/>)
+  await act(async () => [...host.querySelectorAll('button')].find(item => item.textContent?.includes('Manage'))!.click())
+  expect(host.querySelector('form')).not.toBeNull()
+  await render(<ReservationRow reservation={{ ...reservation, canManage: false }} users={people} me={me} busy={false} perform={perform} onStatus={async () => true}/>)
+  expect(host.querySelector('form')).toBeNull()
+  expect(host.querySelector('button')).toBeNull()
+})
+
+it('keeps the wish reservation form read-only without management access', async () => {
+  const reservation = { id: 'reservation', creator: eligible, canManage: false, participants: [eligible, me] }
+  await render(<ReservationForm wish={{ id: 'wish', title: 'Gift', ownerId: recipient.id, reservation }} reservations={[]} occasions={[occasion]} people={people} me={me} busy={false} perform={perform}/>)
+  expect(host.querySelector('form')).toBeNull()
+  expect(host.textContent).toContain('You are already contributing to this gift.')
+})
+
+it('keeps ordinary participants read-only and does not fetch organizer requests', async () => {
+  const reservation = { id: 'reservation', creator: eligible, canManage: false, recipient, status: 'reserved', participants: [eligible, me] }
+  await render(<ReservationRow reservation={reservation} users={people} me={me} busy={false} perform={perform} onStatus={async () => true}/>)
+  expect(host.querySelector('button')).toBeNull()
+  expect(host.textContent).toContain('The organiser and participants in their household can move this gift forward.')
+  expect(api).not.toHaveBeenCalled()
+})
+
+it.each(['gifted', 'cancelled'])('keeps %s gifts non-editable even for a co-manager', async state => {
+  const reservation = { id: 'reservation', creator: eligible, canManage: true, recipient, status: state === 'gifted' ? 'gifted' : 'reserved', cancelled: state === 'cancelled', participants: [eligible, me] }
+  await render(<ReservationRow reservation={reservation} users={people} me={me} busy={false} perform={perform} onStatus={async () => true}/>)
+  expect(host.querySelector('button')).toBeNull()
 })

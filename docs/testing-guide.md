@@ -199,11 +199,30 @@ Log in as **Charlie**.
 - [ ] The organiser sees one main button (*Marquer comme emballé*) and a *Revenir à Réservé* button. Clicking them moves the step immediately, without opening *Gérer*.
 - [ ] *Marquer comme offert* asks for confirmation; once confirmed, the gift is marked *Offert*, can no longer be edited and appears in *Historique* (irreversible).
 - [ ] *Gérer* no longer has a status field; it keeps occasions, participants, contributions and cancellation.
-- [ ] On *Console de jeux* (organised by Alice), Charlie sees the steps read-only and the note *Seul l'organisateur peut faire avancer ce cadeau.* No buy/wrap/give item appears for it in Charlie's À faire list.
+- [ ] On *Console de jeux* (organised by Alice), Charlie sees the steps read-only and the note explaining that only the organiser and participants in their household can progress the gift. No buy/wrap/give item appears for it in Charlie's À faire list.
 - [ ] From the dashboard, *C'est emballé* moves *Roman illustré* to *Emballé*; the item becomes *Offrir « Roman illustré » à Bob Martin*.
 - [ ] Log in as **Bob**: no buy/wrap/give item about his own wishes.
 
 To restore the sample data, use *Revenir à …* or reseed.
+
+#### Household co-management
+
+- [ ] As Alice, reserve a wish for Lucie and invite Bob. As Bob, open the
+  reservation from Lucie's list and from Reservations: edit occasions,
+  participants and contributions, progress and revert steps, then complete a
+  gift. Repeat with a private off-list gift and edit its details.
+- [ ] Bob's dashboard shows progress tasks and pending participation requests;
+  he can accept and refuse requests. Alice remains the organizer and a
+  participant after Bob saves, including when omitted from his selection.
+- [ ] Cancel another gift as Bob. Completed/cancelled gifts cannot be edited or
+  cancelled again. The original organizer stays credited in history.
+- [ ] Remove Bob from participation or move him out of Alice's household:
+  management disappears after refresh and direct writes are refused. Sharing a
+  household without participating never grants access to a private gift.
+- [ ] Charlie remains read-only as an outside-household participant. A
+  recipient in the organizer's household never sees their own reservation,
+  requests or dashboard tasks; direct reservation endpoints return 404.
+- [ ] Repeat in French and English, using the keyboard and a narrow viewport.
 
 ### 3.9 Off-list gifts
 

@@ -6,6 +6,12 @@ minor bump may change behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- Participants in the organizer's household can co-manage gift reservations,
+  including progress, cancellation, gift details and participation requests,
+  without changing recipient privacy or original organizer attribution.
+
 ## [0.10.0] — 2026-11-29
 
 ### Added
