@@ -86,9 +86,9 @@ to the development database: reset and reseed before manual testing.
   *Unreleased* and stop there.
 - **A release updates `compose.stable.yaml`.** It names the published version
   explicitly — there is no moving `stable` tag — so the release commit bumps
-  those two image lines together with the three `package.json` versions and the
-  changelog heading. Forgetting it leaves every deployment on the previous
-  version.
+  the API, worker and web image pins together with the three versioned
+  `package.json` files and the changelog heading. Forgetting it leaves every
+  deployment on the previous version.
 - **No npm workspaces.** The two apps are independent: separate lockfiles,
   package manifests and pinned TypeScript versions. Docker image builds use the
   repository root context only to include the shared contracts. The root

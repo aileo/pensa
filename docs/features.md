@@ -188,6 +188,28 @@ opens the history filtered on its recipient, with the entry highlighted.
 Loading and errors are explicit, and changing a query clears previous results
 without moving focus out of the input.
 
+## Notifications
+
+The notification inbox and unread badge collect new wishlist batches, occasion
+digests, gift progress, participation requests and decisions, participant
+additions, cancellations and empty managed lists. Wishlist additions are grouped
+after one idle hour, capped at four hours. Occasion digests arrive at 09:00 in
+the account's time zone, 14 and 3 days before the occasion, even when a gift is
+already planned. Empty managed lists are flagged only to household administrators.
+
+Each of the nine event types has independent in-app and browser-push switches.
+In-app starts enabled; push starts disabled and additionally requires explicit
+browser permission and a device subscription. Push-only is supported. Disabling
+an in-app type hides its retained messages and unread counts; re-enabling shows
+still-authorized retained messages again, preserving read state. Pending sends
+are cancelled and missed activity is never backfilled.
+
+Push waits between 21:00 and 09:00. It contains details, which may be visible on
+a lock screen; a delivered OS message cannot reliably be recalled. Access and
+preferences are rechecked at generation, delivery and reading. Gift recipients
+never receive notifications about their gifts. Email and overdue-preparation
+reminders are not included.
+
 ## English and French
 
 The whole app is bilingual. Pick a language in the interface and the preference

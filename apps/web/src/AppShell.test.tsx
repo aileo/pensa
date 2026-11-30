@@ -25,6 +25,7 @@ beforeEach(() => {
   requests = []
   rejectSave = false
   data = {
+    '/notifications': { items: [], unreadCount: 0, nextCursor: null },
     '/dashboard': { onboarding: { hasWishes: false, hasNameDay: false, hasSharedFamily: false, hasReservation: false } },
     '/families': [{ id: 'family', name: 'Family', admin: true, members: [relative], households: [{ id: 'other', name: 'Other home', members: [relative] }] }],
     '/users': [me, managed, relative, outsider], '/wishes': wishes,
@@ -35,7 +36,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.replace('/api', '')
     const method = init?.method ?? 'GET'
-    requests.push({ path, method, body: init?.body as string | undefined })
+    if (!path.startsWith('/notifications')) requests.push({ path, method, body: init?.body as string | undefined })
     if (method === 'PATCH') return Response.json(rejectSave ? { error: 'Too many requests' } : { ok: true }, { status: rejectSave ? 429 : 200 })
     return Response.json(data[path.split('?')[0]] ?? [])
   }))

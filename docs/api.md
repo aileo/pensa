@@ -23,6 +23,9 @@ and their text follows `Accept-Language`, French or English.
 | Reservations | `GET/POST /reservations`, `GET/PATCH/DELETE /reservations/:id` |
 | Contributions | `GET/POST /reservations/:id/requests`, `PATCH /reservations/:id/requests/:requestId` |
 | Overview | `GET /dashboard`, `GET /history`, `GET /search?q=…` |
+| Notifications | `GET /notifications`, `GET /notifications/:id`, `POST /notifications/read`, `POST /notifications/:id/read` |
+| Notification preferences | `GET/PATCH /notifications/preferences`, `POST /notifications/preferences/initialize` |
+| Browser push | `GET /notifications/push`, `POST/DELETE /notifications/subscriptions` |
 
 Rate limiting applies to `/api`: 600 requests per minute, and 20 per 15 minutes on
 sensitive authentication routes. Limits are counted per visitor, which behind a
@@ -33,6 +36,44 @@ limiter so that container probes and the sign-in page never consume the budget.
 `GET /api/config` is public and answers `{"openRegistration": true|false}`. The
 interface reads it to know whether the invitation field is required; the server
 enforces the rule regardless.
+
+## Notifications
+
+Every notification endpoint is authenticated and scoped to the current account.
+`GET /notifications?cursor=<uuid>&unread=true` returns
+`{ items, unreadCount, nextCursor }`, up to 50 authorized items per page.
+Items contain `id`, `type`, localized `title`/`body`, `createdAt`, `read` and
+authorized `{ label, path }` links. Unread counts cover all currently visible
+items, not just the page. A hidden/revoked cursor restarts pagination safely.
+`POST /notifications/read` marks all visible inbox messages read;
+`POST /notifications/:id/read` acknowledges one authorized message. Push-only
+messages can be opened by ID without appearing in the inbox or unread count.
+
+Preferences return `{ locale, timeZone, types }`. `types` contains
+`wishlist_additions`, `occasion_reminder`, `reservation_progress`,
+`participation_requested`, `participation_accepted`, `participation_refused`,
+`participant_added`, `reservation_cancelled`, and `managed_list_empty`.
+Each entry is `{ in_app: boolean, push: boolean }`; defaults are true/false.
+PATCH accepts partial type/channel updates, `locale: "fr"|"en"` and a valid
+IANA `timeZone`. The initialize endpoint accepts only locale/time zone and
+sets them once, preserving subsequent account choices.
+
+Disabling a channel cancels pending work. In-app opt-out also hides retained
+items and counts; re-enabling restores their existing read state, never missed
+activity. Mixed digests filter their sections per type/channel.
+
+`GET /notifications/push` returns `{ configured: true, publicKey }`.
+The signing identity is generated automatically and persisted in PostgreSQL;
+the private key is never returned.
+Authenticated browser startup re-registers an existing same-account subscription
+to refresh its session binding without requesting permission or changing preferences.
+Register using a PushSubscription-shaped `{ endpoint, keys: { p256dh, auth } }`
+body; DELETE accepts `{ endpoint }`. Endpoints are HTTPS-only and restricted
+to supported browser push providers, with public-address DNS checks on sends.
+Subscription keys are validated and devices belong to both the authenticated
+account and its session; logout/session deletion removes its subscriptions.
+Another account cannot claim an existing endpoint. No endpoint sends
+client-authored notifications or accepts a recipient account ID.
 
 ## Origins
 

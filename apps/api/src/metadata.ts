@@ -8,7 +8,7 @@ import type { Readable } from 'node:stream';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import * as cheerio from 'cheerio';
 
-function publicAddress(ip: string) {
+export function publicAddress(ip: string) {
   if (isIP(ip) === 4) {
     const [a, b] = ip.split('.').map(Number);
     return !(a === 0 || a === 10 || a === 127 || a >= 224 || a === 169 && b === 254 ||

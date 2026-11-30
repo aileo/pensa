@@ -21,6 +21,9 @@ import { SearchPanel } from './features/search/SearchPanel'
 import { WishDetail } from './features/wishes/WishDetail'
 import { WishEditForm, WishForm } from './features/wishes/WishForm'
 import { useReorderQueue, type ReorderQueue } from './reorder'
+import { NotificationInbox, NotificationSettings } from './features/notifications/Notifications'
+import { disableDevicePush, reconcilePushAccount } from './features/notifications/push'
+import type { NotificationPage } from '../../../packages/contracts/src/index'
 
 const nav: { page: Page; label: TranslationKey; icon: IconName }[] = [
   { page: 'dashboard', label: 'Tableau de bord', icon: 'home' },
@@ -30,10 +33,11 @@ const nav: { page: Page; label: TranslationKey; icon: IconName }[] = [
   { page: 'reservations', label: 'Réservations', icon: 'gift' },
   { page: 'history', label: 'Historique', icon: 'clock' },
   { page: 'search', label: 'Rechercher', icon: 'search' },
+  { page: 'notifications', label: 'Notifications', icon: 'clock' },
 ]
 const titleByPage: Record<Page, TranslationKey> = {
   dashboard: 'Tableau de bord', wishes: 'Mes envies', household: 'Mon foyer', families: 'Mes familles',
-  reservations: 'Réservations', history: 'Historique', search: 'Rechercher', profile: 'Mon profil',
+  reservations: 'Réservations', history: 'Historique', search: 'Rechercher', profile: 'Mon profil', notifications: 'Notifications',
 }
 
 type PersonWishesFetchState = { status: 'loading' } | { status: 'ready'; items: Wish[]; signature: string } | { status: 'denied'; signature: string }
@@ -138,11 +142,39 @@ export function AuthenticatedApp({ me, onLogout, onProfile }: { me: Person; onLo
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [unreadNotifications, setUnreadNotifications] = useState(0)
+  const [notificationRevision, setNotificationRevision] = useState(0)
+  const notificationsChanged = useCallback(() => setNotificationRevision(value => value + 1), [])
   const reorderQueue = useReorderQueue(me.id)
   const [offListRecipient, setOffListRecipient] = useState<Person | null>(null)
   const [offListOccasion, setOffListOccasion] = useState<OccasionSelection | null>(null)
   const refresh = () => { setLoading(true); setRevision(value => value + 1) }
   const handleError = useCallback((problem: unknown) => setError(problem instanceof HandledError ? '' : problem instanceof Error ? problem.message : t('Une erreur inattendue est survenue.')), [t])
+
+  useEffect(() => {
+    let active = true
+    async function initialize() {
+      await reconcilePushAccount(String(me.id))
+      await api('/notifications/preferences/initialize', json('POST', {
+        locale, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      }))
+    }
+    initialize().catch(problem => { if (active) handleError(problem) })
+    return () => { active = false }
+  }, [me.id, locale, handleError])
+  useEffect(() => {
+    let active = true
+    const load = () => {
+      if (document.hidden) return
+      api<NotificationPage>('/notifications').then(page => { if (active) setUnreadNotifications(page.unreadCount) })
+        .catch(problem => { if (active) { setUnreadNotifications(0); handleError(problem) } })
+    }
+    load()
+    const interval = window.setInterval(load, 60_000)
+    window.addEventListener('focus', load)
+    document.addEventListener('visibilitychange', load)
+    return () => { active = false; clearInterval(interval); window.removeEventListener('focus', load); document.removeEventListener('visibilitychange', load) }
+  }, [me.id, notificationRevision, location.pathname, handleError])
 
   // The root path and a logged-out person's own `/users/:id/wishes` URL are not real
   // destinations; redirect them without ever flashing a "not found" state.
@@ -228,7 +260,14 @@ export function AuthenticatedApp({ me, onLogout, onProfile }: { me: Person; onLo
     setMobileNav(false); setError(''); setNotice('')
     navigate(String(person.id) === String(me.id) ? pagePath.wishes : personWishesPath(String(person.id)), { state: { fromHousehold: route.page === 'household' || (route.page === 'personWishes' && personBackPage === 'household') } })
   }
-  const logout = async () => { const ok = await perform(() => api('/auth/logout', { method: 'POST' }), t('Déconnexion réussie.')); if (ok) { navigate(pagePath.dashboard, { replace: true }); onLogout() } }
+  const logout = async () => {
+    const ok = await perform(async () => {
+      try { await disableDevicePush() }
+      catch { console.warn('Device push cleanup failed; closing the server session and its subscriptions.') }
+      await api('/auth/logout', { method: 'POST' })
+    }, t('Déconnexion réussie.'))
+    if (ok) { navigate(pagePath.dashboard, { replace: true }); onLogout() }
+  }
   const setPersonFilter = (key: keyof WishFilters, value: string) => {
     setSearchParams(previous => {
       const next = new URLSearchParams(previous)
@@ -253,7 +292,7 @@ export function AuthenticatedApp({ me, onLogout, onProfile }: { me: Person; onLo
     <div className="min-w-0 flex-1">
       <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-line bg-white/95 px-3 backdrop-blur lg:h-[74px] lg:px-9">
         <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-3"><button className="icon-button lg:hidden" aria-label={t('Ouvrir le menu')} onClick={() => setMobileNav(true)}><Icon name="menu"/></button><p className="truncate font-['Outfit'] text-lg font-semibold">{selectedPerson ? nameOf(selectedPerson) : activeFamily ? activeFamily.name : route.page === 'notFound' ? t('Page introuvable') : t(titleByPage[navPage ?? 'dashboard'])}</p></div>
-        <div className="flex shrink-0 items-center gap-1 lg:gap-3"><button className="icon-button" aria-label={t('Rechercher')} onClick={() => go('search')}><Icon name="search"/></button><span className="hidden h-7 w-px bg-line sm:block"/><ProfileMenu me={me} busy={busy} onProfile={() => go('profile')} onLogout={() => void logout()}/></div>
+        <div className="flex shrink-0 items-center gap-1 lg:gap-3"><button className="secondary relative" aria-label={`${t('Notifications')} (${unreadNotifications})`} onClick={() => go('notifications')}><Icon name="clock"/>{unreadNotifications > 0 && <span className="text-xs font-bold">{unreadNotifications}</span>}</button><button className="icon-button" aria-label={t('Rechercher')} onClick={() => go('search')}><Icon name="search"/></button><span className="hidden h-7 w-px bg-line sm:block"/><ProfileMenu me={me} busy={busy} onProfile={() => go('profile')} onLogout={() => void logout()}/></div>
       </header>
       <main className="mx-auto max-w-[1300px] px-3 pb-10 pt-5 sm:px-5 lg:px-9 lg:pb-16 lg:pt-10">
         {!!reorderQueue.error && <div role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><p>{t('Ordre non enregistré. Réessayez avant de quitter la page.')}</p><p>{localizeMessage(reorderQueue.error instanceof Error ? reorderQueue.error.message : t('Une erreur inattendue est survenue.'), locale)}</p><button className="secondary mt-3" disabled={busy} onClick={() => { setError(''); setBusy(true); void reorderQueue.flush(true).catch(handleError).finally(() => setBusy(false)) }}>{t('Réessayer')}</button></div>}
@@ -308,7 +347,8 @@ export function AuthenticatedApp({ me, onLogout, onProfile }: { me: Person; onLo
         {route.page === 'reservations' && <><SectionTitle icon="gift" kicker={t('CADEAUX EN PRÉPARATION')} title={t('Mes réservations')} action={<button className="secondary" onClick={() => openOffList()}><Icon name="plus" size={17}/> {t('Prévoir un cadeau hors liste')}</button>}/>{route.reservationId && !loading && !reservations.some(reservation => String(reservation.id) === String(route.reservationId)) && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{t('Réservation introuvable ou non accessible.')}</p>}{reservations.length ? <div className="space-y-4">{reservations.map(reservation => <ReservationRow key={reservation.id} reservation={reservation} me={me} users={allPeople} busy={busy} perform={perform} onStatus={changeStatus} focused={String(route.reservationId) === String(reservation.id)}/>)}</div> : <Empty icon="gift" title={t('Aucune réservation pour le moment')} text={t('Explorez les listes de vos proches pour leur préparer une surprise.')} action={<button className="primary" onClick={() => go('families')}>{t('Découvrir les envies')} <Icon name="arrow" size={17}/></button>}/>}</>}
         {route.page === 'history' && <HistoryPanel key={`${me.id}:${location.key}:${locale}`} revision={revision}/>}
         {route.page === 'search' && <SearchPanel key={String(me.id)} revision={revision}/>}
-        {route.page === 'profile' && <><SectionTitle icon="user" kicker={t('VOTRE ESPACE')} title={t('Mon profil')}/><div className="compact-panel card max-w-2xl p-6 sm:p-8"><div className="flex items-center gap-4 border-b border-line pb-6"><Avatar person={me} size="lg"/><div><h2 className="font-['Outfit'] text-xl font-semibold">{nameOf(me)}</h2><p className="muted">{t('Votre compte Pensa')}</p></div></div><dl className="space-y-5 py-6"><div><dt className="eyebrow mb-1">{t('ADRESSE E-MAIL')}</dt><dd>{me.email || t('Non renseignée')}</dd></div><div><dt className="eyebrow mb-1">{t('DATE DE NAISSANCE')}</dt><dd>{dateOf(me.birthDate) || t('Non renseignée')}</dd></div></dl><ProfileForm me={me} busy={busy} perform={perform} onSaved={onProfile}/></div></>}
+        {route.page === 'profile' && <><SectionTitle icon="user" kicker={t('VOTRE ESPACE')} title={t('Mon profil')}/><div className="compact-panel card max-w-2xl p-6 sm:p-8"><div className="flex items-center gap-4 border-b border-line pb-6"><Avatar person={me} size="lg"/><div><h2 className="font-['Outfit'] text-xl font-semibold">{nameOf(me)}</h2><p className="muted">{t('Votre compte Pensa')}</p></div></div><dl className="space-y-5 py-6"><div><dt className="eyebrow mb-1">{t('ADRESSE E-MAIL')}</dt><dd>{me.email || t('Non renseignée')}</dd></div><div><dt className="eyebrow mb-1">{t('DATE DE NAISSANCE')}</dt><dd>{dateOf(me.birthDate) || t('Non renseignée')}</dd></div></dl><ProfileForm me={me} busy={busy} perform={perform} onSaved={onProfile}/></div><NotificationSettings userId={String(me.id)} onChanged={notificationsChanged}/></>}
+        {route.page === 'notifications' && <><NotificationInbox onChanged={notificationsChanged}/><NotificationSettings userId={String(me.id)} onChanged={notificationsChanged}/></>}
         {route.page === 'notFound' && <Empty icon="search" title={t('Page introuvable')} text={t('Cette page n’existe pas ou l’adresse est incorrecte.')} action={<button className="primary" onClick={() => go('dashboard')}>{t('Retour au tableau de bord')}</button>}/>}
       </main>
     </div>

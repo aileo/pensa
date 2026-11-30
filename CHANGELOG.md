@@ -8,6 +8,13 @@ minor bump may change behaviour.
 
 ### Added
 
+- Persistent bilingual notification inbox and opt-in browser push for batched
+  wishlist additions, occasion digests, reservation progress and participation
+  events, with independent per-type/channel preferences, local quiet hours and
+  a durable PostgreSQL worker. In-app opt-out hides retained messages and unread
+  counts without replaying missed activity. Push signing keys are provisioned
+  automatically and persisted in PostgreSQL, with optional environment overrides.
+
 - Participants in the organizer's household can co-manage gift reservations,
   including progress, cancellation, gift details and participation requests,
   without changing recipient privacy or original organizer attribution.

@@ -10,6 +10,7 @@ const BASE_URL = process.env.BASE_URL ?? 'http://localhost:5173';
 const OUT_DIR = process.env.OUT_DIR ?? '../docs/images';
 const PASSWORD = 'PensaDemo2026!';
 const VIEWPORT = { width: 1280, height: 800 };
+const notificationsOnly = process.argv.includes('--notifications-only');
 
 // Visible labels the script has to click, in each language.
 const labels = {
@@ -45,7 +46,10 @@ const shot = async (page, locale, name, target) => {
   try {
     await settle(page);
     const file = join(OUT_DIR, locale, `${name}.png`);
-    await (target ?? page).screenshot({ path: file, animations: 'disabled' });
+    await (target ?? page).screenshot({
+      path: file, animations: 'disabled',
+      style: name === 'notifications' ? 'header { position: static !important; }' : undefined,
+    });
     console.log(`  ${locale}/${name}.png`);
   } catch (error) {
     failures.push(`${locale}/${name}: ${error.message}`);
@@ -108,15 +112,27 @@ for (const locale of ['fr', 'en']) {
   await mkdir(join(OUT_DIR, locale), { recursive: true });
   const l = labels[locale];
 
-  const anonymous = await open(locale);
-  const landing = await anonymous.newPage();
-  await landing.goto(`${BASE_URL}/`);
-  await shot(landing, locale, 'sign-in');
-  await anonymous.close();
+  if (!notificationsOnly) {
+    const anonymous = await open(locale);
+    const landing = await anonymous.newPage();
+    await landing.goto(`${BASE_URL}/`);
+    await shot(landing, locale, 'sign-in');
+    await anonymous.close();
+  }
 
   // Bob: his list, the duplicate warning, the history and searching it.
   const bobContext = await open(locale);
   const bob = await signIn(bobContext, locale, 'bob');
+  if (notificationsOnly) {
+    await bob.goto(`${BASE_URL}/notifications`);
+    const settings = bob.locator('section[aria-labelledby="notification-settings-title"]');
+    await settings.locator('tbody tr').last().waitFor();
+    await shot(bob, locale, 'notifications', settings);
+    await bob.goto(`${BASE_URL}/profile`);
+    await shot(bob, locale, 'profile');
+    await bobContext.close();
+    continue;
+  }
   await shot(bob, locale, 'dashboard');
   await shot(bob, locale, 'dashboard-people', bob.getByRole('region', { name: locale === 'fr' ? 'Les personnes de mes familles' : 'People in my families' }));
 
@@ -154,6 +170,10 @@ for (const locale of ['fr', 'en']) {
 
   await bob.goto(`${BASE_URL}/profile`);
   await shot(bob, locale, 'profile');
+  await bob.goto(`${BASE_URL}/notifications`);
+  const notificationSettings = bob.locator('section[aria-labelledby="notification-settings-title"]');
+  await notificationSettings.locator('tbody tr').last().waitFor();
+  await shot(bob, locale, 'notifications', notificationSettings);
   await bobContext.close();
 
   // Alice: someone else's list, reserving, her reservations and a managed list.

@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { Person, RouteDeps, Wish } from '../app.js';
 import { isLikelyDuplicate } from '../duplicates.js';
+import { emitNotification } from '../notification-events.js';
 
 type WishServiceDeps = Pick<
   RouteDeps,
@@ -126,12 +127,28 @@ export const createWishService = (deps: WishServiceDeps) => {
         });
       }
     }
-    const row = await first<Wish>(
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const row = (await client.query<Wish>(
       `INSERT INTO wishes(owner_id,title,image,url,description,price,tags,position)
     VALUES($1,$2,$3,$4,$5,$6,$7,(SELECT count(*) FROM wishes WHERE owner_id=$1 AND NOT off_list)) RETURNING *`,
       [owner, d.title, d.image || null, d.url, d.description ?? null, d.price ?? null, d.tags],
-    );
-    return reservationView(row, actor.id);
+      )).rows[0];
+      const audience = (await client.query<{ id: string }>(`SELECT DISTINCT viewer.id FROM users viewer
+        JOIN memberships mine ON mine.household_id=viewer.household_id
+        JOIN users owner ON owner.id=$1 JOIN memberships theirs
+        ON theirs.household_id=owner.household_id AND theirs.family_id=mine.family_id`, [owner])).rows;
+      await emitNotification(client, 'wishlist_additions', actor.id,
+        { ownerId: owner, wishIds: [row.id] }, audience.map(p => p.id));
+      await client.query('COMMIT');
+      return reservationView(row, actor.id);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   };
 
   const reorderWishes = async (actor: Person, ownerId: string, ids: string[]) => {
