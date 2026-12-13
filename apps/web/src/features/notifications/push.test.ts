@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api, json } from '../../api'
-import { reconcilePushAccount } from './push'
+import { enablePush, reconcilePushAccount } from './push'
 
 vi.mock('../../api', async original => ({ ...await original<typeof import('../../api')>(), api: vi.fn() }))
 
@@ -10,10 +10,12 @@ const payload = {
 }
 const unsubscribe = vi.fn()
 const requestPermission = vi.fn()
+const register = vi.fn()
 beforeEach(() => {
   vi.mocked(api).mockReset()
   unsubscribe.mockReset().mockResolvedValue(true)
   requestPermission.mockReset()
+  register.mockReset()
   localStorage.setItem('pensa-push-owner', 'viewer')
   vi.stubGlobal('isSecureContext', true)
   vi.stubGlobal('PushManager', class {})
@@ -27,11 +29,14 @@ beforeEach(() => {
           }),
         },
       }),
+      register,
+      ready: Promise.resolve(),
     },
   })
 })
 afterEach(() => {
   localStorage.removeItem('pensa-push-owner')
+  vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
 
@@ -55,4 +60,21 @@ it('surfaces a failed session refresh without removing the existing browser subs
   await expect(reconcilePushAccount('viewer')).rejects.toThrow('Subscription refresh failed')
   expect(unsubscribe).not.toHaveBeenCalled()
   expect(localStorage.getItem('pensa-push-owner')).toBe('viewer')
+})
+
+it('registers the PWA worker as a module in development before enabling push', async () => {
+  vi.stubEnv('DEV', true)
+  requestPermission.mockResolvedValue('granted')
+  const registration = {
+    pushManager: {
+      getSubscription: vi.fn().mockResolvedValue(null),
+      subscribe: vi.fn().mockResolvedValue({ toJSON: () => payload }),
+    },
+  }
+  register.mockResolvedValue(registration)
+  vi.mocked(api).mockResolvedValue(undefined)
+
+  await enablePush('viewer', 'AQID')
+
+  expect(register).toHaveBeenCalledExactlyOnceWith('/dev-sw.js?dev-sw', { scope: '/', type: 'module' })
 })

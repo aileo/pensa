@@ -28,7 +28,10 @@ export async function reconcilePushAccount(userId: string) {
 export async function enablePush(userId: string, key: string) {
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') throw new Error('Push permission not granted')
-  const registration = await navigator.serviceWorker.register('/notification-worker.js', { scope: '/' })
+  const registration = await navigator.serviceWorker.register(
+    import.meta.env.DEV ? '/dev-sw.js?dev-sw' : '/notification-worker.js',
+    { scope: '/', type: import.meta.env.DEV ? 'module' : 'classic' },
+  )
   await navigator.serviceWorker.ready
   const bytes = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0))
   const subscription = await registration.pushManager.getSubscription()

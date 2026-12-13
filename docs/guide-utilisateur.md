@@ -11,6 +11,29 @@ quoi, quelle date approche, qui offre quoi, et ce qui a déjà été offert. Une
 règle commande tout le reste, et autant la connaître tout de suite :
 **vous ne verrez jamais ce qui vous est destiné.**
 
+## Installer Pensa
+
+Dans un navigateur compatible, choisissez **Installer l'application** ou
+**Ajouter à l'écran d'accueil** dans le menu du navigateur. L'interface reste
+accessible hors ligne après l'installation, mais la connexion et le
+chargement ou la modification des données du compte et des cadeaux nécessitent
+une connexion réseau.
+
+### Enregistrer les listes pour les achats hors ligne
+
+Lorsque vous êtes connecté, ouvrez **Mes envies** puis choisissez
+**Enregistrer mes listes hors ligne**. Pensa enregistre sur cet appareil votre
+propre liste et les listes des membres de votre foyer que vous gérez et pouvez
+consulter. Cette copie est en lecture seule et reste dans ce profil de
+navigateur jusqu'à sa suppression, votre déconnexion ou un changement de
+compte. Toute personne pouvant utiliser ce profil peut consulter les listes
+enregistrées : protégez donc votre appareil et votre profil.
+
+Pensa actualise la copie à la reconnexion et vérifie à nouveau les droits
+d'accès aux listes gérées. Entre-temps, les réservations et disponibilités,
+notamment celles des listes gérées, peuvent être périmées. Les modifications
+hors ligne ne sont ni enregistrées ni synchronisées.
+
 ## Entrer dans l'application
 
 On ne s'inscrit pas à Pensa comme sur un site quelconque. Une instance

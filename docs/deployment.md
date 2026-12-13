@@ -126,6 +126,10 @@ Users explicitly subscribe each device and choose each notification type.
 Devices must retain an authenticated session; the service worker rechecks
 account identity and authorization before showing detailed content.
 
+The same service worker precaches the static application shell for offline
+launches. It does not cache API responses or account and gift data; signing in
+and using the app still requires a network connection.
+
 Account time zones determine the 09:00 digest and 21:00-09:00 push quiet hours,
 including DST. The worker polls every 30 seconds; restart recovery processes
 the current local day's digest only. Detailed gift information can appear on

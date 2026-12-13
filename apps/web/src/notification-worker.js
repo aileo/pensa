@@ -1,3 +1,14 @@
+import { createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
+import { registerRoute } from 'workbox-routing'
+import { isAppNavigation } from './pwa/navigation'
+
+precacheAndRoute(self.__WB_MANIFEST)
+registerRoute(
+  ({ request, url }) => request.mode === 'navigate'
+    && isAppNavigation(url, self.location.origin, import.meta.env.DEV),
+  createHandlerBoundToURL('/index.html'),
+)
+
 self.addEventListener('push', event => {
   event.waitUntil((async () => {
     try {

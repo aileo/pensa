@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
-import { api, dateOf, HandledError, json, list, nameOf, type Family, type Household, type Id, type Occasion, type OccasionSelection, type Onboarding, type Person, type Reservation, type Todo, type Wish } from './api'
+import { api, ApiError, dateOf, HandledError, json, list, nameOf, type Family, type Household, type Id, type Occasion, type OccasionSelection, type Onboarding, type Person, type Reservation, type Todo, type Wish } from './api'
 import { localizeMessage, occasionLabel, type TranslationKey } from './locale'
 import { useTranslation } from './language-context'
 import { familyPath, matchRoute, pagePath, personWishesPath, reservationPath, wishPath } from './routes'
@@ -23,6 +23,7 @@ import { WishEditForm, WishForm } from './features/wishes/WishForm'
 import { useReorderQueue, type ReorderQueue } from './reorder'
 import { NotificationInbox, NotificationSettings } from './features/notifications/Notifications'
 import { disableDevicePush, reconcilePushAccount } from './features/notifications/push'
+import { clearOfflineSnapshot, offlineWishList, readOfflineSnapshot, saveOfflineSnapshot, type OfflineWishList, type OfflineWishSnapshot } from './features/offline/storage'
 import type { NotificationPage } from '../../../packages/contracts/src/index'
 
 const nav: { page: Page; label: TranslationKey; icon: IconName }[] = [
@@ -142,12 +143,17 @@ export function AuthenticatedApp({ me, onLogout, onProfile }: { me: Person; onLo
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [loadedAccountData, setLoadedAccountData] = useState<{ me: Person; revision: number } | null>(null)
+  const [offlineSnapshot, setOfflineSnapshot] = useState<OfflineWishSnapshot | null>(null)
+  const [offlineBusy, setOfflineBusy] = useState(false)
+  const offlineLogoutRequested = useRef(false)
   const [unreadNotifications, setUnreadNotifications] = useState(0)
   const [notificationRevision, setNotificationRevision] = useState(0)
   const notificationsChanged = useCallback(() => setNotificationRevision(value => value + 1), [])
   const reorderQueue = useReorderQueue(me.id)
   const [offListRecipient, setOffListRecipient] = useState<Person | null>(null)
   const [offListOccasion, setOffListOccasion] = useState<OccasionSelection | null>(null)
+  const accountDataReady = loadedAccountData?.me === me && loadedAccountData.revision === revision
   const refresh = () => { setLoading(true); setRevision(value => value + 1) }
   const handleError = useCallback((problem: unknown) => setError(problem instanceof HandledError ? '' : problem instanceof Error ? problem.message : t('Une erreur inattendue est survenue.')), [t])
 
@@ -193,6 +199,7 @@ export function AuthenticatedApp({ me, onLogout, onProfile }: { me: Person; onLo
       setDashboard(dash && typeof dash === 'object' && !Array.isArray(dash) ? dash as Record<string, unknown> : {})
       setFamilies(list<Family>(familyList)); setUsers(list<Person>(people)); setHouseholds(list<Household>(householdList))
       setWishes(list<Wish>(wishList)); setReservations(list<Reservation>(bookings))
+      setLoadedAccountData({ me, revision })
       const relatives = list<Person>(people).filter(relative => relative.id !== me.id)
       void Promise.allSettled(relatives.map(relative => api<Wish[]>(`/users/${encodeURIComponent(String(relative.id))}/wishes`)))
         .then(results => {
@@ -249,24 +256,138 @@ export function AuthenticatedApp({ me, onLogout, onProfile }: { me: Person; onLo
   const dashboardTodos = list<Todo>(dashboard.todos)
   const dashboardOpenGifts = list<Reservation>(dashboard.openGifts)
   const onboarding = dashboard.onboarding as Onboarding | undefined
-  const myHousehold = households.find(household => household.mine)
+  const myHousehold = useMemo(() => households.find(household => household.mine), [households])
   const isHouseholdAdmin = myHousehold?.members?.find(member => String(member.id) === String(me.id))?.householdAdmin ?? !!me.householdAdmin
   const otherHouseholds = households.filter(household => !household.mine)
   const curating = isHouseholdAdmin && !!selectedPerson && !!myHousehold?.members?.some(member => String(member.id) === String(selectedPerson.id) && member.managed)
-  const managedMembers = isHouseholdAdmin ? (myHousehold?.members ?? []).filter(member => member.managed) : []
+  const managedMembers = useMemo(() => isHouseholdAdmin ? (myHousehold?.members ?? []).filter(member => member.managed) : [], [isHouseholdAdmin, myHousehold])
+  useEffect(() => {
+    if (!accountDataReady) return
+    let active = true
+    let running = false
+    const refreshSavedCopy = async () => {
+      if (!active || running || offlineLogoutRequested.current) return
+      running = true
+      let syncing = false
+      try {
+        const previous = await readOfflineSnapshot()
+        if (!active) return
+        if (!previous) { setOfflineSnapshot(null); return }
+        if (previous.accountId !== String(me.id)) {
+          await clearOfflineSnapshot()
+          if (active) setOfflineSnapshot(null)
+          return
+        }
+        setOfflineSnapshot(previous)
+        if (!navigator.onLine) return
+        syncing = true
+        setOfflineBusy(true)
+        const results = await Promise.allSettled([
+          api<Wish[]>('/wishes'),
+          ...managedMembers.map(member => api<Wish[]>(`/users/${encodeURIComponent(String(member.id))}/wishes`)),
+        ])
+        if (!active || offlineLogoutRequested.current) return
+        const statusOf = (result: PromiseSettledResult<Wish[]>) => result.status === 'rejected' && result.reason instanceof ApiError ? result.reason.status : null
+        if (results.some(result => statusOf(result) === 401)) {
+          await clearOfflineSnapshot()
+          if (active) setOfflineSnapshot(null)
+          return
+        }
+        const ownResult = results[0]
+        if (ownResult.status === 'rejected' && [403, 404].includes(statusOf(ownResult) ?? 0)) {
+          await clearOfflineSnapshot()
+          if (active) setOfflineSnapshot(null)
+          return
+        }
+        const previousByOwner = new Map(previous.lists.map(saved => [saved.ownerId, saved]))
+        const ownList = ownResult.status === 'fulfilled'
+          ? offlineWishList(String(me.id), nameOf(me), false, list<Wish>(ownResult.value))
+          : previousByOwner.get(String(me.id))
+        if (!ownList) return
+        const nextLists: OfflineWishList[] = [ownList]
+        managedMembers.forEach((member, index) => {
+          const result = results[index + 1]
+          if (result.status === 'fulfilled') {
+            nextLists.push(offlineWishList(String(member.id), nameOf(member), true, list<Wish>(result.value)))
+          } else if (![401, 403, 404].includes(statusOf(result) ?? 0)) {
+            const oldList = previousByOwner.get(String(member.id))
+            if (oldList) nextLists.push(oldList)
+          }
+        })
+        const nextSnapshot: OfflineWishSnapshot = { schemaVersion: 1, accountId: String(me.id), accountName: nameOf(me), lists: nextLists }
+        if (offlineLogoutRequested.current) return
+        await saveOfflineSnapshot(nextSnapshot)
+        if (active) setOfflineSnapshot(nextSnapshot)
+        const failed = results.find(result => result.status === 'rejected' && ![401, 403, 404].includes(statusOf(result) ?? 0))
+        if (failed?.status === 'rejected' && active) handleError(failed.reason)
+      } catch (problem) {
+        if (active) handleError(problem)
+      } finally {
+        running = false
+        if (active && syncing) setOfflineBusy(false)
+      }
+    }
+    void refreshSavedCopy()
+    window.addEventListener('online', refreshSavedCopy)
+    return () => { active = false; window.removeEventListener('online', refreshSavedCopy) }
+  }, [accountDataReady, me, managedMembers, handleError])
   const curatesOwner = (ownerId: string) => managedMembers.some(member => String(member.id) === ownerId)
   const openWish = (owner: Person | null = null) => { setWishOwner(owner); setModal('wish'); setError('') }
   const openPerson = (person: Person) => {
     setMobileNav(false); setError(''); setNotice('')
     navigate(String(person.id) === String(me.id) ? pagePath.wishes : personWishesPath(String(person.id)), { state: { fromHousehold: route.page === 'household' || (route.page === 'personWishes' && personBackPage === 'household') } })
   }
+  async function saveOfflineCopy() {
+    if (offlineLogoutRequested.current) return
+    setOfflineBusy(true)
+    setError('')
+    try {
+      const [ownWishes, ...managedLists] = await Promise.all([
+        api<Wish[]>('/wishes'),
+        ...managedMembers.map(member => api<Wish[]>(`/users/${encodeURIComponent(String(member.id))}/wishes`)),
+      ])
+      if (offlineLogoutRequested.current) return
+      const savedAt = new Date().toISOString()
+      const snapshot: OfflineWishSnapshot = {
+        schemaVersion: 1,
+        accountId: String(me.id),
+        accountName: nameOf(me),
+        lists: [
+          offlineWishList(String(me.id), nameOf(me), false, list<Wish>(ownWishes), savedAt),
+          ...managedMembers.map((member, index) => offlineWishList(String(member.id), nameOf(member), true, list<Wish>(managedLists[index]), savedAt)),
+        ],
+      }
+      await saveOfflineSnapshot(snapshot)
+      setOfflineSnapshot(snapshot)
+      setNotice(t('Listes enregistrées pour une consultation hors ligne.'))
+    } catch (problem) {
+      if (problem instanceof ApiError && [401, 403, 404].includes(problem.status)) {
+        try { await clearOfflineSnapshot(); setOfflineSnapshot(null) }
+        catch (storageError) { handleError(storageError); return }
+      }
+      handleError(problem)
+    } finally { setOfflineBusy(false) }
+  }
+  async function removeOfflineCopy() {
+    setOfflineBusy(true)
+    try {
+      await clearOfflineSnapshot()
+      setOfflineSnapshot(null)
+      setNotice(t('Copie hors ligne supprimée.'))
+    } catch (problem) { handleError(problem) }
+    finally { setOfflineBusy(false) }
+  }
   const logout = async () => {
+    offlineLogoutRequested.current = true
+    try { await clearOfflineSnapshot(); setOfflineSnapshot(null) }
+    catch (problem) { offlineLogoutRequested.current = false; handleError(problem); return }
     const ok = await perform(async () => {
       try { await disableDevicePush() }
       catch { console.warn('Device push cleanup failed; closing the server session and its subscriptions.') }
       await api('/auth/logout', { method: 'POST' })
     }, t('Déconnexion réussie.'))
     if (ok) { navigate(pagePath.dashboard, { replace: true }); onLogout() }
+    else offlineLogoutRequested.current = false
   }
   const setPersonFilter = (key: keyof WishFilters, value: string) => {
     setSearchParams(previous => {
@@ -329,7 +450,7 @@ export function AuthenticatedApp({ me, onLogout, onProfile }: { me: Person; onLo
         </>}
         {route.page === 'wishes' && (route.wishId
           ? <WishDetail key={route.wishId} id={route.wishId} me={me} users={users} busy={busy} curates={curatesOwner} onReserve={wish => openReserve(wish)} onEdit={wish => { setSelectedWish(wish); setModal('editWish') }} onDelete={wish => void removeWish(wish)}/>
-          : <><ManagedListsBar me={me} managed={managedMembers} activeId={null} onSelf={() => go('wishes')} onPerson={openPerson}/><div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow mb-2">{t('VOTRE LISTE PERSONNELLE')}</p><h1 className="font-['Outfit'] text-3xl font-bold">{t('Mes envies')} <span className="text-brand-500">({myWishes.length})</span></h1><p className="muted mt-2">{t('Notez vos idées une fois : vos proches sauront quoi offrir.')}</p></div><button className="primary" onClick={() => openWish()}><Icon name="plus" size={18}/> {t('Ajouter une envie')}</button></div>{myWishes.length ? <><p className="muted mb-4">{t('Glissez les envies ou utilisez les flèches pour changer leur priorité.')}</p><SortableWishList wishes={myWishes} busy={busy} canReorder onReorder={reorder} onEdit={wish => { setSelectedWish(wish); setModal('editWish') }} onDelete={wish => void removeWish(wish)} onOpen={wish => navigate(wishPath(String(wish.id)))}/></> : <Empty icon="heart" title={t('Votre liste est encore vide')} text={t('Collez le lien d’un produit et nous vous aiderons à l’ajouter.')} action={<button className="primary" onClick={() => openWish()}><Icon name="plus" size={18}/> {t('Ajouter une envie')}</button>}/>}</>)}
+          : <><ManagedListsBar me={me} managed={managedMembers} activeId={null} onSelf={() => go('wishes')} onPerson={openPerson}/><div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow mb-2">{t('VOTRE LISTE PERSONNELLE')}</p><h1 className="font-['Outfit'] text-3xl font-bold">{t('Mes envies')} <span className="text-brand-500">({myWishes.length})</span></h1><p className="muted mt-2">{t('Notez vos idées une fois : vos proches sauront quoi offrir.')}</p></div><div className="flex flex-wrap gap-2"><button className="secondary" disabled={!accountDataReady || offlineBusy || busy} onClick={() => void saveOfflineCopy()}>{t(offlineBusy ? 'Enregistrement…' : offlineSnapshot ? 'Mettre à jour la copie hors ligne' : 'Enregistrer mes listes hors ligne')}</button>{offlineSnapshot && <button className="secondary" disabled={offlineBusy || busy} onClick={() => void removeOfflineCopy()}>{t('Supprimer la copie hors ligne')}</button>}<button className="primary" onClick={() => openWish()}><Icon name="plus" size={18}/> {t('Ajouter une envie')}</button></div></div>{offlineSnapshot && <p className="muted mb-4" role="status">{t('Copie hors ligne enregistrée, y compris les listes gérées accessibles.')}</p>}{myWishes.length ? <><p className="muted mb-4">{t('Glissez les envies ou utilisez les flèches pour changer leur priorité.')}</p><SortableWishList wishes={myWishes} busy={busy} canReorder onReorder={reorder} onEdit={wish => { setSelectedWish(wish); setModal('editWish') }} onDelete={wish => void removeWish(wish)} onOpen={wish => navigate(wishPath(String(wish.id)))}/></> : <Empty icon="heart" title={t('Votre liste est encore vide')} text={t('Collez le lien d’un produit et nous vous aiderons à l’ajouter.')} action={<button className="primary" onClick={() => openWish()}><Icon name="plus" size={18}/> {t('Ajouter une envie')}</button>}/>}</>)}
         {route.page === 'household' && <><SectionTitle icon="home" kicker={t('VOTRE FOYER')} title={t('Mon foyer')}/>{myHousehold && <HouseholdPanel household={myHousehold} me={me} isAdmin={isHouseholdAdmin} busy={busy} perform={perform} handleError={handleError} onPerson={openPerson} onGift={openOffList}/>}</>}
         {(route.page === 'families' || route.page === 'personWishes') && <><SectionTitle icon="users" kicker={t('VOS PROCHES')} title={selectedPerson ? t('Les envies de {name}', { name: nameOf(selectedPerson) }) : activeFamily ? activeFamily.name : routePersonId ? t('Personne introuvable') : routeFamilyId ? t('Famille introuvable') : t('Mes familles')} action={routePersonId || routeFamilyId ? <button className="secondary" onClick={() => go(routePersonId ? personBackPage : 'families')}><Icon name="arrowLeft" size={16}/> {t(routePersonId && personBackPage === 'household' ? 'Retour au foyer' : 'Retour aux familles')}</button> : isHouseholdAdmin ? <button className="primary" onClick={() => setModal('family')}><Icon name="plus" size={18}/> {t('Créer une famille')}</button> : undefined}/>
           {routePersonId ? (selectedPerson

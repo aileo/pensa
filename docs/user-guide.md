@@ -10,6 +10,26 @@ their head: who wants what, which date is coming up, who is giving what, and
 what has already been given. One rule shapes everything else, and it is worth
 knowing before anything else: **you never see what is meant for you.**
 
+## Install Pensa
+
+On a supported browser, choose **Install app** or **Add to Home Screen** from
+the browser menu. The app shell is available offline after installation, but
+signing in and loading or changing account and gift data still require a
+network connection.
+
+### Save wish lists for offline shopping
+
+While online, open **My wishes** and choose **Save my lists for offline use**.
+Pensa saves your own list and the managed household lists you can currently
+access on this device. The copy is read-only and stays on this browser profile
+until you remove it, log out, or switch accounts. Anyone who can use this
+browser profile may be able to view the saved lists, so protect your device
+and profile.
+
+Pensa refreshes a saved copy when it reconnects and rechecks access to managed
+lists. Until then, reservation and availability details—especially on managed
+lists—may be out of date. Offline changes are not saved or synchronized.
+
 ## Getting in
 
 You do not sign up to Pensa the way you sign up to a website. An instance
