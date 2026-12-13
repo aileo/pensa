@@ -6,6 +6,16 @@ minor bump may change behaviour.
 
 ## [Unreleased]
 
+## [0.12.0] — 2026-12-13
+
+### Added
+
+- Installable progressive web app shell with offline application assets and
+  push-compatible service worker.
+- Account-scoped offline snapshots of your wish list and household-managed
+  wish lists, with reconnect refresh and privacy-safe cleanup on sign-out or
+  account change.
+
 ## [0.11.0] — 2026-11-30
 
 ### Added

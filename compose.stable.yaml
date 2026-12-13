@@ -10,8 +10,8 @@
 # the diff, then pull. Every release updates these image pins together.
 services:
   api:
-    image: ghcr.io/aileo/pensa-api:0.11.0
+    image: ghcr.io/aileo/pensa-api:0.12.0
   worker:
-    image: ghcr.io/aileo/pensa-api:0.11.0
+    image: ghcr.io/aileo/pensa-api:0.12.0
   web:
-    image: ghcr.io/aileo/pensa-web:0.11.0
+    image: ghcr.io/aileo/pensa-web:0.12.0
