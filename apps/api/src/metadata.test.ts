@@ -31,6 +31,9 @@ describe('titre déduit du lien', () => {
     expect(titleFromUrl(new URL('https://www.amazon.fr/Lego-Architecture-Tour-Eiffel/dp/B09XYZ1234')))
       .toBe('Lego architecture tour eiffel');
   });
+  it('keeps extracting a title when the URL contains malformed percent-encoding', () => {
+    expect(titleFromUrl(new URL('https://shop.test/tasse-en-%E0%A4%A-bleue'))).toBe('Tasse bleue');
+  });
   it('ignore les segments techniques et les identifiants', () => {
     expect(titleFromUrl(new URL('https://boutique.test/produit/12345'))).toBe('boutique.test');
     expect(titleFromUrl(new URL('https://www.fnac.com/'))).toBe('fnac.com');

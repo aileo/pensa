@@ -1001,6 +1001,7 @@ describe('permissions métier sur l’API', () => {
     const family = await call('snOrg', '/families', 'POST', { name: 'Famille Occasions Homonymes' });
     expect(family.status).toBe(201);
     const familyId = family.data.id as string;
+    await pool.query('DELETE FROM occasions WHERE family_id=$1', [familyId]);
     const member = await call('snOrg', `/households/${orgHouseholdId}/members`, 'POST',
       { firstName: 'SnMember', lastName: 'SameName', birthDate: '1995-03-10' });
     expect(member.status).toBe(201);

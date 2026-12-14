@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { hash } from 'bcryptjs';
+import { z } from 'zod';
 import { pool } from './db.js';
 import { createDefaultOccasions } from './family.js';
 
@@ -36,7 +37,7 @@ export const readConfig = (): BootstrapConfig | undefined => {
   const firstName = required('BOOTSTRAP_FIRST_NAME');
   const lastName = required('BOOTSTRAP_LAST_NAME');
   const birthDate = required('BOOTSTRAP_BIRTH_DATE');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate) || Number.isNaN(Date.parse(birthDate)))
+  if (!z.iso.date().safeParse(birthDate).success)
     throw new ConfigError('BOOTSTRAP_BIRTH_DATE doit être une date au format AAAA-MM-JJ.');
   return {
     email: email.toLowerCase(), password, firstName, lastName, birthDate,

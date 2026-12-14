@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../../api'
 import { LocaleContext } from '../../language-context'
 import { OffListForm, ReservationForm, ReservationRow } from './ReservationComponents'
+import { occurrences } from './model'
 
 vi.mock('../../api', async importOriginal => ({ ...await importOriginal<typeof import('../../api')>(), api: vi.fn() }))
 
@@ -41,6 +42,14 @@ const selectParticipant = async (name: string) => {
   expect(label).toBeDefined()
   await act(async () => label!.querySelector('input')!.click())
 }
+
+it('offers only real leap-day years and preserves an existing selection', () => {
+  const leapBirthday = { id: 'leap', kind: 'birthday' as const, name: 'Birthday', nextDate: '2028-02-29' }
+  const options = occurrences([leapBirthday], [{ ...leapBirthday, year: 2029 }])
+  expect(options.map(({ selection, date }) => [selection.year, date])).toEqual([
+    [2028, '2028-02-29'], [2029, null], [2032, '2032-02-29'],
+  ])
+})
 
 it('uses recipient-family candidates for wishlist creation and editing', async () => {
   await render(<ReservationForm wish={{ id: 'wish', title: 'Gift', ownerId: recipient.id }} reservations={[]} occasions={[occasion]} people={people} me={me} busy={false} perform={perform}/>)

@@ -295,7 +295,11 @@ const URL_NOISE = new Set(['dp', 'gp', 'ref', 'fiche', 'product', 'products', 'p
 // Amazon and the like never let us read their pages, so the link itself becomes the last
 // source of truth: `/6412-neo-capteur-de-temperature.html` still says what the gift is.
 export function titleFromUrl(url: URL) {
-  const segments = decodeURIComponent(url.pathname).split('/').filter(Boolean).reverse();
+  const pathname = url.pathname.replace(/(?:%[0-9a-f]{2})+/gi, sequence => {
+    try { return decodeURIComponent(sequence); }
+    catch { return ''; }
+  });
+  const segments = pathname.split('/').filter(Boolean).reverse();
   for (const segment of segments) {
     const words = segment.replace(/\.\w{2,5}$/, '').split(/[-_+.%,]+/).filter(word =>
       word.length > 1 && /^[\p{L}][\p{L}’'-]*$/u.test(word) && !URL_NOISE.has(word.toLowerCase()));

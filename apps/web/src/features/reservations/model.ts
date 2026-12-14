@@ -10,8 +10,9 @@ export type OccasionOption = { occasion: Occasion; selection: OccasionSelection;
 const occurrenceDate = (occasion: Occasion, year: number) => {
   if (!occasion.nextDate) return null
   const month = Number(occasion.nextDate.slice(5, 7)), day = Number(occasion.nextDate.slice(8, 10))
-  const exists = new Date(Date.UTC(year, month - 1, day)).getUTCDate() === day
-  return `${year}-${String(month).padStart(2, '0')}-${String(exists ? day : 28).padStart(2, '0')}`
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 const byDate = (a: OccasionOption, b: OccasionOption) => (a.date ?? `${a.selection.year}-99`).localeCompare(b.date ?? `${b.selection.year}-99`)
   || String(a.occasion.name ?? a.occasion.title ?? '').localeCompare(String(b.occasion.name ?? b.occasion.title ?? ''))
@@ -20,9 +21,13 @@ export const occurrences = (occasions: Occasion[], saved: Occasion[] = []): Occa
   const available = occasions.flatMap(occasion => {
     const first = selectionOf(occasion)
     if (!first) return []
-    return [first, { id: first.id, year: first.year + 1 }]
-      .filter(selection => selection.year <= 2200)
-      .map(selection => ({ occasion, selection, date: occurrenceDate(occasion, selection.year) }))
+    let nextYear = first.year + 1
+    while (nextYear <= 2200 && !occurrenceDate(occasion, nextYear)) nextYear++
+    const selections = [first, ...(nextYear <= 2200 ? [{ id: first.id, year: nextYear }] : [])]
+    return selections.flatMap(selection => {
+      const date = occurrenceDate(occasion, selection.year)
+      return date ? [{ occasion, selection, date }] : []
+    })
   })
   const kept = saved.flatMap(occasion => {
     const selection = selectionOf(occasion)

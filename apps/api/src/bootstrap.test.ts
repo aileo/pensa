@@ -62,6 +62,12 @@ describe('premier compte créé depuis l’environnement', () => {
     set({ ...account, BOOTSTRAP_BIRTH_DATE: '24/07/1985' });
     expect(() => readConfig()).toThrow(/AAAA-MM-JJ/);
   });
+  it('refuses impossible calendar dates but accepts a real leap day', () => {
+    set({ ...account, BOOTSTRAP_BIRTH_DATE: '2024-02-30' });
+    expect(() => readConfig()).toThrow(/AAAA-MM-JJ/);
+    set({ ...account, BOOTSTRAP_BIRTH_DATE: '2024-02-29' });
+    expect(readConfig()?.birthDate).toBe('2024-02-29');
+  });
   // The database this runs against is seeded, which is exactly the state that must be left
   // alone: bootstrap installs an instance, it never touches one that is already in use.
   it('ne touche pas à une base qui contient déjà des comptes', async () => {
