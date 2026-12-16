@@ -23,6 +23,7 @@ import { WishEditForm, WishForm } from './features/wishes/WishForm'
 import { useReorderQueue, type ReorderQueue } from './reorder'
 import { NotificationInbox, NotificationSettings } from './features/notifications/Notifications'
 import { disableDevicePush, reconcilePushAccount } from './features/notifications/push'
+import { InstallPensa } from './pwa/InstallPensa'
 import { clearOfflineSnapshot, offlineWishList, readOfflineSnapshot, saveOfflineSnapshot, type OfflineWishList, type OfflineWishSnapshot } from './features/offline/storage'
 import type { NotificationPage } from '../../../packages/contracts/src/index'
 
@@ -406,6 +407,7 @@ export function AuthenticatedApp({ me, onLogout, onProfile }: { me: Person; onLo
         {nav.map(item => <button key={item.page} onClick={() => go(item.page)} aria-current={navPage === item.page ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition ${navPage === item.page ? 'bg-brand-50 text-brand-600' : 'text-ink-500 hover:bg-brand-50 hover:text-brand-600'}`}><Icon name={item.icon} size={19}/>{t(item.label)}</button>)}
       </nav>
       <div className="mt-auto px-2">
+        <InstallPensa/>
         <div className="mb-5 rounded-2xl bg-brand-50 p-4"><Icon name="spark" size={20} className="mb-2 text-brand-500"/><p className="font-['Outfit'] text-sm font-bold">{t('Rien à retenir')}</p><p className="mt-1 text-xs leading-relaxed text-ink-500">{t('Pensa suit les dates, les listes et les cadeaux à votre place.')}</p></div>
         <p className="mb-2 px-1 text-xs leading-relaxed text-ink-500">{t('Application entièrement générée par IA. Code ouvert sous licence MIT.')}</p>
       </div>

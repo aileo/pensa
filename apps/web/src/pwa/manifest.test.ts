@@ -15,4 +15,9 @@ it('declares an installable standalone app with a usable icon', () => {
     sizes: 'any',
     type: 'image/svg+xml',
   }))
+  for (const size of [192, 512]) {
+    expect(pwaManifest.icons).toContainEqual(expect.objectContaining({
+      src: `/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png',
+    }))
+  }
 })

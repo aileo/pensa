@@ -8,6 +8,7 @@ import { deliverNotifications } from './notification-delivery.js';
 import { notificationTypes, type NotificationPreferences, type NotificationType } from '../../../packages/contracts/src/index.js';
 import { generateVAPIDKeys } from 'web-push';
 import { pushConfiguration } from './push.js';
+import * as push from './push.js';
 
 const homes = Array.from({ length: 4 }, () => randomUUID());
 const family = randomUUID();
@@ -160,6 +161,28 @@ describe('independent notification preferences', () => {
       await pool.query("UPDATE sessions SET expires_at=now()+interval '1 year' WHERE token_hash=$1", [originalHash]);
       await pool.query('DELETE FROM sessions WHERE token_hash=$1', [refreshedHash]);
     }
+  });
+  it('accepts standard browser subscriptions and sends a test only to the current session device', async () => {
+    const subscription = {
+      endpoint: `https://updates.push.services.mozilla.com/wpush/v2/${randomUUID()}`,
+      expirationTime: null,
+      keys: { p256dh: generateVAPIDKeys().publicKey, auth: randomBytes(16).toString('base64url') },
+    };
+    const sender = vi.spyOn(push, 'sendPush').mockResolvedValue({} as never);
+    try {
+      expect((await call('viewer', '/notifications/subscriptions', 'POST', subscription)).status).toBe(201);
+      const status = await call('viewer', '/notifications/subscriptions/status', 'POST', { endpoint: subscription.endpoint });
+      expect(await status.json()).toEqual({ registered: true });
+      expect((await call('outsider', '/notifications/test', 'POST', { endpoint: subscription.endpoint })).status).toBe(404);
+      expect((await call('viewer', '/notifications/test', 'POST', { endpoint: subscription.endpoint })).status).toBe(200);
+      expect(sender).toHaveBeenCalledOnce();
+      expect(sender).toHaveBeenCalledWith(expect.objectContaining({ endpoint: subscription.endpoint }),
+        JSON.stringify({ kind: 'test', userId: users.viewer, locale: 'en' }), 60);
+      sender.mockRejectedValueOnce(new Error('Provider failed'));
+      expect((await call('viewer', '/notifications/test', 'POST', { endpoint: subscription.endpoint })).status).toBe(502);
+      const prefs = await notifications.getPreferences(users.viewer);
+      expect(notificationTypes.every(type => !prefs.types[type].push)).toBe(true);
+    } finally { sender.mockRestore(); }
   });
   it('supports all four channel combinations for every type without affecting anyone else', async () => {
     for (const type of notificationTypes) {

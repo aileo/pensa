@@ -247,6 +247,8 @@ api.use(rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: 'draft-8', le
 const strictLimit = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, handler: rateLimitError });
 // Previews get their own budget so retrying a stubborn link never locks anyone out of signing in.
 const previewLimit = rateLimit({ windowMs: 15 * 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, handler: rateLimitError });
+const pushTestLimit = rateLimit({ windowMs: 15 * 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, handler: rateLimitError });
+api.post('/notifications/test', pushTestLimit);
 api.post('/auth/register', strictLimit, async (req, res) => {
   const data = z.object({
     firstName: z.string().trim().min(1).max(100), lastName: z.string().trim().min(1).max(100),

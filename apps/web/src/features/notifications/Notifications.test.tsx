@@ -6,12 +6,12 @@ import { notificationTypes, type NotificationPreferences } from '../../../../../
 import { api } from '../../api'
 import { LocaleContext } from '../../language-context'
 import { NotificationInbox, NotificationSettings } from './Notifications'
-import { enablePush } from './push'
+import { enablePush, registeredDevice, supportsPush, testDevicePush } from './push'
 
 vi.mock('../../api', async original => ({ ...await original<typeof import('../../api')>(), api: vi.fn() }))
 vi.mock('./push', () => ({
-  supportsPush: () => false, currentSubscription: async () => null,
-  enablePush: vi.fn(), disableDevicePush: vi.fn(),
+  supportsPush: vi.fn(() => false), registeredDevice: vi.fn(async () => false),
+  enablePush: vi.fn(), disableDevicePush: vi.fn(), testDevicePush: vi.fn(),
 }))
 let host: HTMLDivElement
 let root: Root
@@ -26,6 +26,9 @@ beforeEach(() => {
     types: Object.fromEntries(notificationTypes.map(type => [type, { in_app: true, push: false }])) as NotificationPreferences['types'],
   }
   vi.mocked(api).mockReset()
+  vi.mocked(supportsPush).mockReturnValue(false)
+  vi.mocked(registeredDevice).mockResolvedValue(false)
+  vi.mocked(testDevicePush).mockReset()
   vi.mocked(api).mockImplementation(async (path, options) => {
     if (path === '/notifications/preferences' && options?.method === 'PATCH') {
       const patch = JSON.parse(String(options.body)) as { types: Partial<NotificationPreferences['types']> }
@@ -37,7 +40,7 @@ beforeEach(() => {
     return { items: [], unreadCount: 0, nextCursor: null } as never
   })
 })
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks() })
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 const render = (element: React.ReactNode, path = '/notifications') => act(async () => root.render(
   <LocaleContext.Provider value={{ locale: 'en', setLocale: () => {} }}><MemoryRouter initialEntries={[path]}>{element}</MemoryRouter></LocaleContext.Provider>,
 ))
@@ -68,6 +71,23 @@ it('keeps saved preferences when a change fails and shows an explicit error', as
   expect(checkbox.checked).toBe(true)
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('Preference update failed')
   expect(host.textContent).not.toContain('Preferences saved.')
+})
+
+it('offers a real device test and distinguishes provider acceptance from display', async () => {
+  vi.stubGlobal('Notification', { permission: 'granted' })
+  vi.mocked(supportsPush).mockReturnValue(true)
+  vi.mocked(registeredDevice).mockResolvedValue(true)
+  vi.mocked(api).mockImplementation(async path => {
+    if (path === '/notifications/preferences/initialize') return structuredClone(prefs) as never
+    if (path === '/notifications/push') return { configured: true, publicKey: 'key' } as never
+    return undefined as never
+  })
+  await render(<NotificationSettings userId="viewer"/>)
+  const button = [...host.querySelectorAll('button')].find(item => item.textContent === 'Send a test notification')
+  expect(button).toBeDefined()
+  await act(async () => button!.click())
+  expect(testDevicePush).toHaveBeenCalledOnce()
+  expect(host.textContent).toContain('Check whether a notification appears')
 })
 
 it('opens a push-only item before acknowledging it, even with an empty inbox', async () => {

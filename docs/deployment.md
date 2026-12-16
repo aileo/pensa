@@ -125,6 +125,12 @@ iOS/iPadOS requires a supported version and installation on the Home Screen.
 Users explicitly subscribe each device and choose each notification type.
 Devices must retain an authenticated session; the service worker rechecks
 account identity and authorization before showing detailed content.
+The notification settings include an immediate, rate-limited test push for the
+current session's subscribed device. Acceptance by the push provider does not
+confirm on-device display. If a test fails, check HTTPS, browser and OS
+permissions, the current session, provider connectivity and API logs. For
+ordinary notifications, also check the worker health, type preferences and
+quiet hours. Test failures are logged without endpoints or gift details.
 
 The same service worker precaches the static application shell for offline
 launches. It does not cache API responses or account and gift data; signing in

@@ -74,13 +74,14 @@ const browser = await chromium.launch();
 // share one rate-limit budget. Each browser context presents its own client
 // address instead, as the API tests do.
 let contexts = 0;
-const open = async (locale) => {
+const open = async (locale, options = {}) => {
   contexts += 1;
   const address = `198.51.100.${contexts}`;
   const context = await browser.newContext({
     viewport: VIEWPORT,
     locale: locale === 'fr' ? 'fr-FR' : 'en-GB',
     timezoneId: 'Europe/Paris',
+    ...options,
   });
   // Only on API calls: on the cross-origin font requests, an extra header would trigger a CORS preflight that fails.
   await context.route('**/api/**', (route) => route.continue({ headers: { ...route.request().headers(), 'x-forwarded-for': address } }));
@@ -113,6 +114,25 @@ for (const locale of ['fr', 'en']) {
   const l = labels[locale];
 
   if (!notificationsOnly) {
+    const mobile = await open(locale, {
+      viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+      userAgent: 'Mozilla/5.0 (Android 14; Mobile; rv:130.0) Gecko/130.0 Firefox/130.0',
+    });
+    // Chromium supplies a prompt that Firefox does not, so capture the Firefox fallback.
+    await mobile.addInitScript(() => {
+      const add = window.addEventListener.bind(window);
+      window.addEventListener = (name, listener, options) => {
+        if (name !== 'beforeinstallprompt') add(name, listener, options);
+      };
+    });
+    const phone = await signIn(mobile, locale, 'bob');
+    await phone.getByRole('button', { name: locale === 'fr' ? 'Ouvrir le menu' : 'Open menu' }).click();
+    const install = phone.getByRole('button', { name: locale === 'fr' ? 'Installer Pensa' : 'Install Pensa' });
+    await install.click();
+    await phone.locator('#install-pensa-help').waitFor();
+    await shot(phone, locale, 'install', install.locator('..'));
+    await mobile.close();
+
     const anonymous = await open(locale);
     const landing = await anonymous.newPage();
     await landing.goto(`${BASE_URL}/`);

@@ -13,11 +13,25 @@ règle commande tout le reste, et autant la connaître tout de suite :
 
 ## Installer Pensa
 
-Dans un navigateur compatible, choisissez **Installer l'application** ou
-**Ajouter à l'écran d'accueil** dans le menu du navigateur. L'interface reste
+Ouvrez Pensa dans le navigateur du téléphone, connectez-vous, ouvrez le menu
+principal de l'application et choisissez **Installer Pensa**. Si le navigateur
+propose une fenêtre d'installation, suivez ses instructions. Sinon :
+
+- Sur Firefox Android, ouvrez le menu ⋮ de Firefox et choisissez **Installer**
+  ou **Ajouter à l'écran d'accueil**.
+- Sur les autres navigateurs Android, cherchez **Installer l'application** ou
+  **Ajouter à l'écran d'accueil** dans le menu du navigateur.
+- Sur iPhone ou iPad, ouvrez le menu **Partager** du navigateur et choisissez
+  **Sur l'écran d'accueil**. Si l'option manque, ouvrez Pensa dans Safari et
+  réessayez.
+
+Les noms et la disponibilité des menus varient selon le navigateur et sa
+version. L'interface reste
 accessible hors ligne après l'installation, mais la connexion et le
 chargement ou la modification des données du compte et des cadeaux nécessitent
 une connexion réseau.
+
+![L'installation de Pensa dans le menu de l'application](images/fr/install.png)
 
 ### Enregistrer les listes pour les achats hors ligne
 
@@ -121,6 +135,14 @@ dépend du navigateur. Sur iPhone/iPad, utilisez une version compatible d'iOS
 et ajoutez d'abord Pensa à l'écran d'accueil. Gardez une session authentifiée
 dans le navigateur abonné : Pensa vérifie le compte avant d'afficher un message.
 La déconnexion désabonne l'appareil associé à cette session.
+
+Après l'abonnement, choisissez **Envoyer une notification de test** sur cet
+appareil. Le test part immédiatement, même pendant les heures de silence. La
+confirmation indique que le service push l'a accepté, pas qu'il s'est affiché :
+si rien n'apparaît, vérifiez les autorisations du site dans le navigateur et
+les réglages de notification du téléphone ou de l'ordinateur. Le test n'active
+aucun type de notification. Les push habituels respectent toujours les
+préférences et horaires ci-dessus.
 
 **Les détails des cadeaux peuvent apparaître sur l'écran verrouillé.** Évitez
 d'abonner un appareil partagé si cela risque de gâcher une surprise. Un message
