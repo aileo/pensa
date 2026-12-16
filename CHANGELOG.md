@@ -6,6 +6,16 @@ minor bump may change behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- An Install Pensa button with smartphone browser guidance and a real,
+  user-triggered push notification test.
+
+### Fixed
+
+- Accept standard browser push subscriptions and reconcile device registration
+  with the current session.
+
 ## [0.12.0] — 2026-12-13
 
 ### Added

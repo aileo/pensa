@@ -12,10 +12,22 @@ knowing before anything else: **you never see what is meant for you.**
 
 ## Install Pensa
 
-On a supported browser, choose **Install app** or **Add to Home Screen** from
-the browser menu. The app shell is available offline after installation, but
+Open Pensa in your phone's browser, sign in, open the app's main menu and choose
+**Install Pensa**. If the browser offers an install prompt, follow it. Otherwise:
+
+- On Android Firefox, open Firefox's ⋮ menu and choose **Install** or **Add to
+  Home screen**.
+- On other Android browsers, look for **Install app** or **Add to Home screen**
+  in the browser menu.
+- On iPhone or iPad, use the browser's **Share** menu and choose **Add to Home
+  Screen**. If that option is missing, open Pensa in Safari and try again.
+
+Menu names and availability vary by browser and version. The app shell is
+available offline after installation, but
 signing in and loading or changing account and gift data still require a
 network connection.
+
+![Install Pensa guidance in the app menu](images/en/install.png)
 
 ### Save wish lists for offline shopping
 
@@ -111,6 +123,13 @@ support varies. On iPhone/iPad,
 use a supported iOS version and add Pensa to the Home Screen first. Keep an
 authenticated session on the subscribed browser: Pensa checks the account
 before displaying a message. Signing out unsubscribes that session's device.
+
+After subscribing, choose **Send a test notification** on that device. The
+test is sent immediately, even during quiet hours. A confirmation means the
+push service accepted it, not that it appeared: check your browser's site
+permissions and your phone or computer's notification settings if it does not.
+Test pushes do not enable any notification type. Ordinary pushes still follow
+the schedule and preferences above.
 
 **Gift details can appear on the lock screen.** Avoid subscribing shared
 devices if that would spoil a surprise. Delivered OS messages cannot reliably

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api, json } from '../../api'
-import { enablePush, reconcilePushAccount } from './push'
+import { enablePush, reconcilePushAccount, registeredDevice, testDevicePush } from './push'
 
 vi.mock('../../api', async original => ({ ...await original<typeof import('../../api')>(), api: vi.fn() }))
 
@@ -25,7 +25,7 @@ beforeEach(() => {
       getRegistration: vi.fn().mockResolvedValue({
         pushManager: {
           getSubscription: vi.fn().mockResolvedValue({
-            endpoint: payload.endpoint, toJSON: () => payload, unsubscribe,
+            endpoint: payload.endpoint, toJSON: () => ({ ...payload, expirationTime: null }), unsubscribe,
           }),
         },
       }),
@@ -33,11 +33,33 @@ beforeEach(() => {
       ready: Promise.resolve(),
     },
   })
+
 })
 afterEach(() => {
   localStorage.removeItem('pensa-push-owner')
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
+})
+
+it('repairs a same-account subscription missing from the current server session', async () => {
+  vi.stubGlobal('Notification', { requestPermission, permission: 'granted' })
+  vi.mocked(api).mockResolvedValueOnce({ registered: false }).mockResolvedValueOnce(undefined).mockResolvedValueOnce({ registered: true })
+  expect(await registeredDevice('viewer')).toBe(true)
+  expect(api).toHaveBeenCalledWith('/notifications/subscriptions', json('POST', payload))
+  expect(await registeredDevice('viewer')).toBe(true)
+  expect(api).toHaveBeenCalledWith('/notifications/subscriptions/status', json('POST', { endpoint: payload.endpoint }))
+  expect(await registeredDevice('another-viewer')).toBe(false)
+})
+
+it('reports a server registration failure rather than claiming the device is subscribed', async () => {
+  vi.stubGlobal('Notification', { requestPermission, permission: 'granted' })
+  vi.mocked(api).mockResolvedValueOnce({ registered: false }).mockRejectedValueOnce(new Error('Registration failed'))
+  await expect(registeredDevice('viewer')).rejects.toThrow('Registration failed')
+})
+
+it('sends a test only for the current browser subscription', async () => {
+  await testDevicePush()
+  expect(api).toHaveBeenCalledExactlyOnceWith('/notifications/test', json('POST', { endpoint: payload.endpoint }))
 })
 
 it('rebinds an existing same-account device to the authenticated session without prompting or changing preferences', async () => {

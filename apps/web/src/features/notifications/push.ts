@@ -15,6 +15,24 @@ export async function currentSubscription() {
   const registration = await navigator.serviceWorker.getRegistration('/')
   return registration?.pushManager.getSubscription() ?? null
 }
+function subscriptionPayload(subscription: PushSubscription) {
+  const { endpoint, keys } = subscription.toJSON()
+  if (!endpoint || !keys?.p256dh || !keys.auth) throw new Error('Push subscription is incomplete')
+  return { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }
+}
+export async function registeredDevice(userId: string) {
+  if (!supportsPush() || Notification.permission !== 'granted' || storedOwner() !== userId) return false
+  const subscription = await currentSubscription()
+  if (!subscription) return false
+  const result = await api<{ registered: boolean }>('/notifications/subscriptions/status', json('POST', { endpoint: subscription.endpoint }))
+  if (!result.registered) await api('/notifications/subscriptions', json('POST', subscriptionPayload(subscription)))
+  return true
+}
+export async function testDevicePush() {
+  const subscription = await currentSubscription()
+  if (!subscription) throw new Error('No push subscription')
+  await api('/notifications/test', json('POST', { endpoint: subscription.endpoint }))
+}
 export async function reconcilePushAccount(userId: string) {
   if (!supportsPush()) return
   const subscription = await currentSubscription()
@@ -22,7 +40,7 @@ export async function reconcilePushAccount(userId: string) {
     if (!(await subscription.unsubscribe())) throw new Error('Push unsubscribe failed')
     storeOwner()
   } else if (subscription) {
-    await api('/notifications/subscriptions', json('POST', subscription.toJSON()))
+    await api('/notifications/subscriptions', json('POST', subscriptionPayload(subscription)))
   }
 }
 export async function enablePush(userId: string, key: string) {
@@ -34,9 +52,14 @@ export async function enablePush(userId: string, key: string) {
   )
   await navigator.serviceWorker.ready
   const bytes = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0))
-  const subscription = await registration.pushManager.getSubscription()
-    ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes })
-  await api('/notifications/subscriptions', json('POST', subscription.toJSON()))
+  let subscription = await registration.pushManager.getSubscription()
+  if (subscription && storedOwner() !== userId) {
+    if (!(await subscription.unsubscribe())) throw new Error('Push unsubscribe failed')
+    subscription = null
+    storeOwner()
+  }
+  subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes })
+  await api('/notifications/subscriptions', json('POST', subscriptionPayload(subscription)))
   storeOwner(userId)
 }
 export async function disableDevicePush() {

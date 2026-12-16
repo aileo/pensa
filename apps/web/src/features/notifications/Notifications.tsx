@@ -4,7 +4,7 @@ import { api, dateOf, json } from '../../api'
 import { notificationTypes, type NotificationChannel, type NotificationItem, type NotificationPage, type NotificationPreferences, type NotificationType } from '../../../../../packages/contracts/src/index'
 import { useTranslation } from '../../language-context'
 import type { TranslationKey } from '../../locale'
-import { currentSubscription, disableDevicePush, enablePush, supportsPush } from './push'
+import { disableDevicePush, enablePush, registeredDevice, supportsPush, testDevicePush } from './push'
 
 const labels: Record<NotificationType, TranslationKey> = {
   wishlist_additions: 'Nouvelles envies',
@@ -27,6 +27,7 @@ export function NotificationSettings({ userId, onChanged }: { userId: string; on
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [saved, setSaved] = useState(false)
+  const [testSent, setTestSent] = useState(false)
   useEffect(() => {
     let active = true
     Promise.all([
@@ -34,9 +35,9 @@ export function NotificationSettings({ userId, onChanged }: { userId: string; on
         locale, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       })),
       api<{ configured: boolean; publicKey: string | null }>('/notifications/push'),
-      currentSubscription(),
-    ]).then(([preferences, config, subscription]) => {
-      if (active) { setSettings(preferences); setPush(config); setSubscribed(!!subscription) }
+      registeredDevice(userId),
+    ]).then(([preferences, config, registered]) => {
+      if (active) { setSettings(preferences); setPush(config); setSubscribed(registered) }
     }).catch(problem => { if (active) setError(problem instanceof Error ? problem.message : t('Une erreur inattendue est survenue.')) })
     return () => { active = false }
   }, [userId, locale, t, attempt])
@@ -49,12 +50,18 @@ export function NotificationSettings({ userId, onChanged }: { userId: string; on
     finally { setSaving(false) }
   }
   async function device(enabled: boolean) {
-    setSaving(true); setError(''); setSaved(false)
+    setSaving(true); setError(''); setSaved(false); setTestSent(false)
     try {
       if (enabled && push?.publicKey) await enablePush(userId, push.publicKey)
       else await disableDevicePush()
       setSubscribed(enabled); setSaved(true)
     } catch { setError(t('Impossible de modifier les notifications de cet appareil. Vérifiez les autorisations du navigateur et réessayez.')) }
+    finally { setSaving(false) }
+  }
+  async function sendTest() {
+    setSaving(true); setError(''); setTestSent(false)
+    try { await testDevicePush(); setTestSent(true) }
+    catch { setError(t('Impossible d’envoyer la notification de test. Vérifiez la connexion et les autorisations, puis réessayez.')) }
     finally { setSaving(false) }
   }
   return <section className="card mt-6 space-y-5 p-5 sm:p-7" aria-labelledby="notification-settings-title">
@@ -87,6 +94,9 @@ export function NotificationSettings({ userId, onChanged }: { userId: string; on
           : !push?.configured ? <p role="status">{t('Le push n’est pas configuré sur cette instance.')}</p>
             : <><p className="muted">{t(subscribed ? 'Cet appareil est abonné. Activez les types souhaités dans le tableau.' : 'Cet appareil n’est pas abonné. Aucun type n’est activé automatiquement.')}</p>
               <button className="secondary" disabled={saving} onClick={() => void device(!subscribed)}>{t(subscribed ? 'Désabonner cet appareil' : 'Autoriser le push sur cet appareil')}</button></>}
+        {supportsPush() && Notification.permission === 'denied' && <p role="status">{t('Les notifications sont bloquées dans ce navigateur. Autorisez-les dans les paramètres du site et de l’appareil.')}</p>}
+        {subscribed && <button className="secondary block" disabled={saving} onClick={() => void sendTest()}>{t('Envoyer une notification de test')}</button>}
+        {testSent && <p role="status">{t('Test envoyé au service de notifications. Vérifiez si une notification apparaît sur cet appareil.')}</p>}
         <button className="secondary block" disabled={saving} onClick={() => void save({
           types: Object.fromEntries(notificationTypes.map(type => [type, { push: false }])),
         })}>{t('Désactiver tous les push')}</button>

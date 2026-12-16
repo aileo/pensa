@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { RouteDeps } from '../app.js';
 import type { createNotificationService } from '../services/notifications.js';
 import { notificationTypes } from '../../../../packages/contracts/src/index.js';
-import { pushConfiguration, validPushEndpoint } from '../push.js';
+import { pushConfiguration, sendPush, validPushEndpoint } from '../push.js';
 import { preferences } from '../notification-events.js';
 
 export function registerNotificationRoutes(api: Router, deps: RouteDeps, service: ReturnType<typeof createNotificationService>) {
@@ -34,6 +34,7 @@ export function registerNotificationRoutes(api: Router, deps: RouteDeps, service
   });
   const subscription = z.strictObject({
     endpoint: z.string().max(2048).refine(validPushEndpoint),
+    expirationTime: z.number().nullable().optional(),
     keys: z.strictObject({
       p256dh: z.string().regex(/^[A-Za-z0-9_-]+={0,2}$/).refine(value => Buffer.from(value, 'base64url').length === 65),
       auth: z.string().regex(/^[A-Za-z0-9_-]+={0,2}$/).refine(value => Buffer.from(value, 'base64url').length === 16),
@@ -55,6 +56,34 @@ export function registerNotificationRoutes(api: Router, deps: RouteDeps, service
       if (!saved.rowCount) fail(409, 'Abonnement déjà utilisé');
     });
     res.status(201).json({ ok: true });
+  });
+  const endpointInput = z.strictObject({ endpoint: z.string().max(2048).refine(validPushEndpoint) });
+  async function currentDevice(req: Parameters<typeof person>[0], endpoint: string) {
+    const session = /(?:^|;\s*)session=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
+    if (!session) return fail(401, 'Connexion requise');
+    return (await deps.pool.query<{ endpoint: string; p256dh: string; auth: string }>(
+      `SELECT endpoint,p256dh,auth FROM push_subscriptions
+       WHERE endpoint=$1 AND user_id=$2 AND session_hash=$3`,
+      [endpoint, person(req).id, digest(session)],
+    )).rows[0];
+  }
+  api.post('/notifications/subscriptions/status', async (req, res) => {
+    const { endpoint } = endpointInput.parse(req.body);
+    res.json({ registered: !!(await currentDevice(req, endpoint)) });
+  });
+  api.post('/notifications/test', async (req, res) => {
+    const { endpoint } = endpointInput.parse(req.body);
+    const device = await currentDevice(req, endpoint);
+    if (!device) return fail(404, 'Appareil non abonné');
+    const prefs = await service.getPreferences(person(req).id);
+    try {
+      await sendPush(device, JSON.stringify({ kind: 'test', userId: person(req).id, locale: prefs.locale }), 60);
+    } catch (error) {
+      const status = error && typeof error === 'object' && 'statusCode' in error ? error.statusCode : undefined;
+      console.error('Test push delivery failed', { status: typeof status === 'number' ? status : 'network' });
+      return fail(502, 'Impossible d’envoyer la notification de test');
+    }
+    res.json({ accepted: true });
   });
   api.delete('/notifications/subscriptions', async (req, res) => {
     const { endpoint } = z.strictObject({ endpoint: z.string().max(2048) }).parse(req.body);
